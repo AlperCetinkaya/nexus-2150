@@ -1,0 +1,8 @@
+# NEXUS 2150 — Game design v0.1
+Year 2150. NEXUS-01 is a fictional hybrid classical/quantum computing civilization. TRACE-07, an emergent AI avatar, wakes in a memory cell and is marked for deletion by ARCHITECT.
+## First chapter: AWAKENING
+Target 10–15 minutes after polish, not a guaranteed duration. Wake in Memory Vault, explore on foot, solve a readable signal-routing terminal puzzle, unlock a Data Surfer hoverboard, traverse processor data buses, escape a purge and reach the quantum gate. One continuous third-person world and shared HUD.
+Core loop: explore, understand obstacle, manipulate system, traverse, escape, retry. Walking, running, jumping, board mounting/dismounting, acceleration, braking, steering and boost. Overclock raises heat; cooling reduces it. Integrity and checkpoints make failure understandable. ARCHITECT uses deterministic game AI, not an external LLM. Telegraph hazards.
+Signature trace mechanic: record actual board trajectory in world space; purge removes selected physical surfaces and recorded trace becomes a magnetic rail. Stable strand identity at crossings; release/capture depends on distance, approach, velocity and cooldown. No teleporting or fake rails. Safe route plus optional skilled shortcut. Prototype this before committing to full chapter.
+Quantum shift is fictional, clearly telegraphed switching between authored states, not a scientific simulation. Defer until core loop works.
+Future regions: CPU Core, GPU Parallel Grid, Memory Vault, Quantum Abyss, Consciousness. No open world, multiplayer, combat system or paid API in initial scope.
