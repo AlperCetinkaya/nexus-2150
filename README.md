@@ -41,7 +41,7 @@ npm run test:e2e
 npm run preview
 ```
 
-The build type-checks before generating `dist/`. Playwright serves the built game on loopback port 4180. Use `npx playwright install --with-deps chromium` on a fresh Linux runner, or set `CHROMIUM_PATH` to a compatible installed Chromium executable. Preview normally serves <http://localhost:4173/nexus-2150/>. Run through HTTP so modules and assets resolve correctly.
+The build type-checks before generating `dist/`. Playwright serves the built game on loopback port 4180. Use `npx playwright install --with-deps --no-shell chromium` on a fresh Linux runner, or set `CHROMIUM_PATH` to a compatible installed Chromium executable. Preview normally serves <http://localhost:4173/nexus-2150/>. Run through HTTP so modules and assets resolve correctly.
 
 ## GitHub Pages
 

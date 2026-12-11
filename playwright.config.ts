@@ -6,6 +6,8 @@ export default defineConfig({
   expect: { timeout: 35_000 },
   workers: 1,
   use: {
+    // Full headless Chromium supports real background tabs for the blur test.
+    channel: 'chromium',
     baseURL: 'http://127.0.0.1:4180/nexus-2150/',
     viewport: { width: 960, height: 540 },
     screenshot: 'only-on-failure',

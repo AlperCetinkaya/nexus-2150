@@ -130,6 +130,7 @@ test('controls, compact layout, persisted settings and real focus loss', async (
   const session = await context.newCDPSession(page)
   await session.send('Emulation.setFocusEmulationEnabled', { enabled: false })
   await other.bringToFront()
+  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false)
   await expect(page.locator('#pause')).toBeVisible()
   await other.close()
   expect(errors).toEqual([])

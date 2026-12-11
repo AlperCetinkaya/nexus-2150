@@ -38,3 +38,7 @@ Build sizes were 53.59 kB for game JS, 549.71 kB for Three.js and 4,332.81 kB fo
 4. Review the GitHub Actions check. After owner approval and merge, configure Pages as described in the README and verify the deployed URL and asset loads.
 
 See [known issues](KNOWN_ISSUES.md). The two-pass arena, magnetic rails, ghosts, overclock, chapter puzzles, ARCHITECT, Quantum Shift, saved records and cinematic export are outside M1. No tests or success claims for these systems are included.
+
+### CI browser selection
+
+The first Actions run passed gameplay but failed to trigger focus loss in the default headless shell. In a separate two-tab probe with Playwright Chromium 160.0.8195.19, the shell kept document.hasFocus() true after bringing the second tab forward. Full headless Chromium of the same version emitted blur and returned false. The suite now selects the full Chromium channel and asserts that focus actually moved before checking the pause overlay.
