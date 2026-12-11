@@ -1,0 +1,3 @@
+# NEXUS 2150 — Development instructions
+Build a genuinely playable third-person sci-fi adventure, not a cinematic or UI mockup. Read GAME_DESIGN.md, ART_DIRECTION.md, ARCHITECTURE.md and ROADMAP.md before implementation.
+Work in verified milestones. Start with M1 only; keep the game runnable. Use real player input, collision, camera and failure states. No scripted success or fake gameplay. Run typecheck, tests, build and browser smoke tests before claiming success. Record actual results and limitations. Never commit secrets, unlicensed assets or generated videos. Do not modify other repositories or select a license. Deploy via GitHub Pages after verification; report actual URL. Ask before expanding scope.
