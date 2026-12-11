@@ -132,7 +132,7 @@ kbd {font:700 12px var(--text);padding:4px 7px;border:1px solid #bcd7e3aa;backgr
   button,.primary {min-height:36px;font-size:12px}
   main {width:min(46vw,74vh)}
   h1 {font-size:5.5vh}
-  #title p {font-size:1.75vh}
+  #title p {font-size:clamp(9px,1.75vh,12px);letter-spacing:.11em}
   header img {width:24px}
   footer {display:none}
   #menu {justify-content:space-evenly}

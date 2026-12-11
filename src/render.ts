@@ -86,7 +86,7 @@ export class Stage {
   private readonly sun = new THREE.DirectionalLight(0xe3faff, 2.3)
   private readonly effect: Bloom | undefined
   private readonly avatar = new Avatar()
-  private readonly animateCity: (time: number) => void
+  private readonly animateCity: ReturnType<typeof buildCity>
   private readonly animateAir = atmosphere(this.scene)
   readonly camera: FollowCamera
   private time = 0
@@ -134,14 +134,14 @@ export class Stage {
     const { camera, avatar, scene, sun, renderer, config } = this
     const { state } = this.sim
     if (!config.reduced) this.time += dt
-    this.animateCity(this.time)
     camera.update(position, state, dt, title)
+    this.animateCity(this.time, camera.view.position, config.high)
     this.animateAir(camera.view, this.time)
     avatar.root.position.copy(position)
     avatar.root.rotation.y = yaw
     avatar.update(state, dt, steering)
-    avatar.root.visible = camera.view.position.distanceToSquared(position) > 0.5 &&
-      camera.view.position.distanceToSquared(position) - (camera.view.position.y - position.y) ** 2 > 0.35
+    const eye = camera.view.position
+    avatar.root.visible = Math.hypot(eye.x - position.x, eye.z - position.z) > 0.6
     sun.target.position.copy(position)
     sun.position.set(-19, 30, 14).add(position)
     if (config.high && this.effect)

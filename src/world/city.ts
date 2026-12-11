@@ -82,27 +82,34 @@ function labels(scene: THREE.Scene) {
   scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map })))
 }
 
-function vaultBanks(panel: Assembly, led: Assembly, pipes: Assembly) {
+function vaultBanks(scene: THREE.Scene, panel: Assembly, led: Assembly, pipes: Assembly,
+                    metal: THREE.Material, light: THREE.Material, box: THREE.BufferGeometry) {
+  const detail: { x: number, z: number, faces: THREE.Group }[] = []
   towerSolids.forEach(({ center: [x, y, z], size: [w, h, d] }, i) => {
+    // The full-height silhouettes and long status lights stay in the global
+    // batches. Small fins and contacts can be culled one bank at a time.
+    const fins = new Assembly()
+    const pins = new Assembly()
+    const faces = new THREE.Group()
     const top = y + h / 2
     const signal = [lamp, ice, ice, ice, lamp, violet][i % 6]
     panel.add(x, y, z, w - 1, h, d - 1, voidMetal)
     // Twin shoulders, cooling fins and recessed address channels.
     for (const side of [-1, 1]) {
       const face = new THREE.Matrix4().makeRotationY(side * Math.PI / 2).setPosition(x + side * w / 2, 0, z)
-      panel.frame = led.frame = pipes.frame = face
+      fins.frame = pins.frame = panel.frame = led.frame = pipes.frame = face
       const cabinet = d * 0.59
       const offset = -d * 0.14
       panel.add(offset, y, -0.44, cabinet, h, 0.75, shell)
       panel.add(offset, top - 1.6, -0.2, cabinet, 3.2, 0.4, alloy)
       led.add(offset, top - 3, 0.01, cabinet, 0.18, 0.06, signal, 2)
       for (let fy = top - 6; fy >= -30; fy -= 9) {
-        panel.add(offset, fy - 2, -0.12, cabinet - 0.6, 7, 0.22, i % 3 === 1 ? alloy : shell)
+        fins.add(offset, fy - 2, -0.12, cabinet - 0.6, 7, 0.22, i % 3 === 1 ? alloy : shell)
         for (let k = 0; k < 4; k++) {
-          panel.add(offset, fy - k * 0.78, 0.09, cabinet - 1, 0.38, 0.28, voidMetal)
+          fins.add(offset, fy - k * 0.78, 0.09, cabinet - 1, 0.38, 0.28, voidMetal)
         }
-        led.add(offset - cabinet / 3, fy - 4.65, 0, 1.3, 0.22, 0.08, signal, 1.9)
-        led.add(offset - cabinet / 3 + 1.73, fy - 4.65, 0, 1.3, 0.22, 0.08, ice, 0.48)
+        pins.add(offset - cabinet / 3, fy - 4.65, 0, 1.3, 0.22, 0.08, signal, 1.9)
+        pins.add(offset - cabinet / 3 + 1.73, fy - 4.65, 0, 1.3, 0.22, 0.08, ice, 0.48)
       }
 
       // Exposed gold cryogenic lines have conductive collars at the joins.
@@ -111,13 +118,13 @@ function vaultBanks(panel: Assembly, led: Assembly, pipes: Assembly) {
         pipes.add(line, y, -0.04, 0.44, h, 0.44, p === 2 ? alloy : copper)
       }
       for (let fy = top - 4; fy >= -28; fy -= 15) {
-        panel.add(d * 0.283, fy, -0.02, d * 0.24, 1.3, 1.08, shell)
-        led.add(d * 0.283, fy, 0.54, d * 0.18, 0.11, 0.08, signal)
+        fins.add(d * 0.283, fy, -0.02, d * 0.24, 1.3, 1.08, shell)
+        pins.add(d * 0.283, fy, 0.54, d * 0.18, 0.11, 0.08, signal)
       }
       panel.add(d * 0.442, y, -0.28, d * 0.085, h, 0.65, alloy)
       led.add(d * 0.442, y - 1.2, 0.07, 0.22, h - 3, 0.1, signal, 2.6)
 
-      panel.frame = led.frame = pipes.frame = new THREE.Matrix4()
+      fins.frame = pins.frame = panel.frame = led.frame = pipes.frame = new THREE.Matrix4()
       const edge = z + side * d / 2
       panel.add(x, y, edge - side * 0.35, w * 0.8, h, 0.4, shell)
       panel.add(x + side * w * 0.28, y, edge - side * 0.32, w * 0.19, h, 0.65, alloy)
@@ -126,23 +133,34 @@ function vaultBanks(panel: Assembly, led: Assembly, pipes: Assembly) {
       panel.add(x + side * w * 0.443, y, edge - side * 0.56, w * 0.063, h, 0.92, copper)
       led.add(x + side * w * 0.375, 12, edge + side * 0.02, 0.09, 26, 0.08, signal)
       for (let j = 0; j < 5; j++) {
-        panel.add(x + side * w * 0.277, 6 + j * 1.42, edge + side * 0.1, w * 0.22, 0.83, 0.5, voidMetal, 1, 0.48 * side)
+        fins.add(x + side * w * 0.277, 6 + j * 1.42, edge + side * 0.1, w * 0.22, 0.83, 0.5, voidMetal, 1, 0.48 * side)
       }
       // Socketed stacks of memory dies with binary status lights.
       for (let fy = top - 8; fy >= -30; fy -= 12) {
         const address = x - w * 0.1 * side
-        panel.add(address, fy, edge, w * 0.49, 10, 0.43, voidMetal)
+        fins.add(address, fy, edge, w * 0.49, 10, 0.43, voidMetal)
         for (let bit = 0; bit < 5; bit++) {
           const sx = address + (bit - 2) * w * 0.084
-          panel.add(sx, fy, edge + side * 0.24, w * 0.07, 8.2, 0.21, shell)
-          led.add(sx, fy + 3.4, edge + side * 0.38, 0.25, 0.58, 0.1, signal, bit % 3 === 0 ? 2.1 : 0.36)
+          fins.add(sx, fy, edge + side * 0.24, w * 0.07, 8.2, 0.21, shell)
+          pins.add(sx, fy + 3.4, edge + side * 0.38, 0.25, 0.58, 0.1, signal, bit % 3 === 0 ? 2.1 : 0.36)
         }
       }
     }
     for (let fin = -3; fin <= 3; fin++) {
       panel.add(x + w * fin * 0.1, top + 0.85, z, w * 0.05, 1.7, d * 0.7, alloy)
     }
+    fins.build(faces, metal, box)
+    pins.build(faces, light, box)
+    scene.add(faces)
+    detail.push({x, z, faces})
   })
+  return (eye: THREE.Vector3, high: boolean) => {
+    for (const bank of detail) {
+      const distance = Math.hypot(bank.x - eye.x, bank.z - eye.z)
+      const radius = high ? 145 : 64
+      bank.faces.visible = distance < radius + (bank.faces.visible ? 5 : 0)
+    }
+  }
 }
 
 function horizon(panel: Assembly, led: Assembly) {
@@ -311,7 +329,7 @@ function traffic(scene: THREE.Scene, panel: Assembly, led: Assembly,
   }
 }
 
-export function buildCity(scene: THREE.Scene): (time: number) => void {
+export function buildCity(scene: THREE.Scene) {
   const panel = new Assembly()
   const led = new Assembly()
   const pipes = new Assembly()
@@ -319,14 +337,15 @@ export function buildCity(scene: THREE.Scene): (time: number) => void {
   const light = new THREE.MeshBasicMaterial()
   const box = new THREE.BoxGeometry()
   labels(scene)
-  vaultBanks(panel, led, pipes)
+  const cull = vaultBanks(scene, panel, led, pipes, metal, light, box)
   horizon(panel, led)
   const transmit = traffic(scene, panel, led, box, light)
   const rotate = processor(scene, metal, light, box)
   panel.build(scene, metal, box)
   led.build(scene, light, box)
   pipes.build(scene, metal, new THREE.CylinderGeometry(1, 1, 1, 8, 1, true))
-  return (time) => {
+  return (time: number, eye: THREE.Vector3, high: boolean) => {
+    cull(eye, high)
     transmit(time)
     rotate(time)
   }
