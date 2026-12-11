@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080d14">
+  <title>NEXUS 2150 — Memory Vault</title>
+  <link rel="icon" type="image/svg+xml" href="/mark.svg">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <canvas id="game" aria-label="NEXUS 2150 third-person movement sandbox"></canvas>
+  <div id="loading" role="status"><img src="/mark.svg" alt="">Loading Memory Vault…</div>
+  <div id="menu" hidden>
+    <header><img src="/mark.svg" alt=""> Nexus-01 <span class="divider"></span><small>System online</small></header>
+    <main>
+      <div id="title">
+        <h1 aria-label="NEXUS 2150">
+          <svg viewBox="0 0 496 80" aria-hidden="true" fill="currentColor">
+            <g transform="translate(13 2) skewX(-9)">
+              <path d="M0 76V0h21l51 50V0h19v76H71L19 26v50z"/>
+              <path d="M104 0h84l-12 16h-72zm0 30h70v15h-51v15h65l-12 16h-72z"/>
+              <path d="M193 0h25l24 25L266 0h24l-36 37 38 39h-26L241 49l-25 27h-26l38-39z"/>
+              <path d="M297 0h20v53l7 6h36l7-6V0h20v61l-16 15h-58l-16-15z"/>
+              <path d="M401 14 415 0h67l-11 16h-47l-5 5v9h49l12 12v20l-14 14h-70l12-16h49l5-5V45h-49l-12-12z"/>
+            </g>
+          </svg>
+          <span>2150</span>
+        </h1>
+        <p>Beyond silicon. Beyond humanity.</p>
+      </div>
+      <div id="pause" hidden>
+        <small>Memory Vault</small>
+        <h2>Paused</h2>
+      </div>
+      <nav>
+        <button class="primary" id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3v18l16-9z"/></svg><span>Start</span><i></i></button>
+        <button id="restart" hidden><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg>Reset</button>
+        <button id="controls"><svg viewBox="0 0 24 24"><rect width="22" height="14" x="1" y="5" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8"/></svg>Controls</button>
+        <button id="settings"><svg viewBox="0 0 24 24"><path d="M2 7h4m5 0h11M2 17h11m5 0h4"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Settings</button>
+      </nav>
+    </main>
+    <footer><span>Movement sandbox &nbsp; / &nbsp; v0.1.0</span>
+      <div class="location"><small>Sector 01</small> Memory Vault</div>
+    </footer>
+  </div>
+  <dialog id="panel" aria-labelledby="heading">
+    <h2 id="heading"></h2>
+    <div id="options"></div>
+    <div id="instructions" hidden>
+      <p>Follow the cyan markings around the vault. Boost off the amber ramp or take the narrow bypass. Hard impacts damage integrity.</p>
+      <dl>
+        <dt>Move</dt><dd>W A S D / Arrows</dd>
+        <dt>Look</dt><dd>Mouse / Drag</dd>
+        <dt>Jump</dt><dd>Space</dd>
+        <dt>Mount / Dismount on ground</dt><dd>F</dd>
+        <dt>Accelerate / Brake</dt><dd>W / S</dd>
+        <dt>Steer</dt><dd>A / D</dd>
+        <dt>Sprint / Boost</dt><dd>Shift</dd>
+        <dt>Reset</dt><dd>R</dd>
+        <dt>Pause</dt><dd>Esc</dd>
+      </dl>
+    </div>
+    <button id="back" class="primary">Back</button>
+  </dialog>
+  <section id="hud" hidden aria-label="Player status">
+    <div class="integrity">
+      <img src="/mark.svg" alt="">
+      <div>Trace-07 <span id="health"></span><div class="meter"><div id="bar"></div></div></div>
+    </div>
+    <div id="area"><small>01 &nbsp; / &nbsp; Memory Vault</small><span id="objective">Follow the cyan circuit</span></div>
+    <div id="hints">
+      <span><kbd>F</kbd><span id="mount"></span></span>
+      <span><kbd>Shift</kbd><span id="sprint"></span></span>
+      <span><kbd>Space</kbd>Jump</span>
+      <span><kbd>R</kbd>Reset</span>
+      <span><kbd>Esc</kbd>Pause</span>
+    </div>
+    <div id="readout">
+      <div><span id="speed">0</span> km/h</div>
+      <div id="mode"></div>
+    </div>
+    <div id="failure" role="alert" hidden><h2>Signal lost</h2><p>Press <kbd>R</kbd> to reset</p></div>
+  </section>
+  <div id="error" role="alert" hidden>
+    <h2>Connection interrupted</h2>
+    <p></p>
+    <button class="primary" id="reload">Reload</button>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
