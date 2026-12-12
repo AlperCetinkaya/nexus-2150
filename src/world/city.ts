@@ -296,14 +296,14 @@ function traffic(scene: THREE.Scene, panel: Assembly, led: Assembly,
   const packets = new Assembly()
   const streams = lanes.map(([x, y, z, length, yaw], i) => {
     const frame = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z)
-    panel.frame = led.frame = frame
+    panel.frame = led.frame = packets.frame = frame
     panel.add(0, 0, 0, 2.1, 0.56, length, shell)
     for (const side of [-1, 1]) {
       const color = side > 0 ? ice : (i % 2 ? lamp : violet)
       panel.add(side * 1.26, 0, 0, 0.54, 0.9, length, voidMetal)
       led.add(side * 1.26, 0, 0, 0.19, 0.98, length, color, 0.69)
       for (let j = 0; j < packetsPerLane; j++) {
-        packets.add(0, 0, 0, 1, 1, 1, color, 2.8)
+        packets.add(side * 1.26, 0, 0, 0.56, 1.3, 5 + j % 3 * 2, color, 2.8)
       }
     }
     return { frame, length }
@@ -312,16 +312,20 @@ function traffic(scene: THREE.Scene, panel: Assembly, led: Assembly,
   trains.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   // The first frame's positions cannot define a static culling sphere.
   trains.frustumCulled = false
-  const matrix = new THREE.Matrix4()
+  // Rotation and scale are fixed. Offset the original packet positions
+  // along the lane's local Z axis without recomposing 96 matrices per frame.
+  const matrices = trains.instanceMatrix.array
+  const origins = matrices.slice()
   return (time: number) => {
     let index = 0
     for (const { frame, length } of streams) {
       for (let side = -1; side <= 1; side += 2) {
         for (let j = 0; j < packetsPerLane; j++) {
           const distance = (time * 25 + (j / packetsPerLane + index * 0.129) * length) % length
-          matrix.makeScale(0.56, 1.3, 5 + j % 3 * 2)
-          matrix.setPosition(side * 1.26, 0, side * (distance - length / 2))
-          trains.setMatrixAt(index++, matrix.premultiply(frame))
+          const travel = side * (distance - length / 2)
+          const offset = 16 * index++ + 12
+          matrices[offset] = origins[offset] + frame.elements[8] * travel
+          matrices[offset + 2] = origins[offset + 2] + frame.elements[10] * travel
         }
       }
     }
@@ -344,8 +348,11 @@ export function buildCity(scene: THREE.Scene) {
   panel.build(scene, metal, box)
   led.build(scene, light, box)
   pipes.build(scene, metal, new THREE.CylinderGeometry(1, 1, 1, 8, 1, true))
+  let lastTime = -1
   return (time: number, eye: THREE.Vector3, high: boolean) => {
     cull(eye, high)
+    if (time === lastTime) return
+    lastTime = time
     transmit(time)
     rotate(time)
   }

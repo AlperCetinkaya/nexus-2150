@@ -23,6 +23,7 @@ function strike(bus: AudioNode, hz: number, endHz: number, level: number,
   osc.connect(envelope)
   osc.start(start)
   osc.stop(start + duration)
+  return osc
 }
 
 function drone(bus: AudioNode, hz: number, level: number) {
@@ -40,8 +41,7 @@ function pan(bus: AudioNode, amount: number) {
   return node
 }
 
-function createMixer() {
-  const ctx = new AudioContext()
+function createMixer(ctx: AudioContext) {
   const limiter = ctx.createDynamicsCompressor()
   limiter.threshold.value = -8
   limiter.knee.value = 6
@@ -83,6 +83,7 @@ const motif = [293.66, 440, 587.33, 659.26, 523.25, 440, 392, 329.63]
 
 export class Sound {
   private mixer?: ReturnType<typeof createMixer>
+  private readonly cues = new Set<OscillatorNode>()
   private master = 0.65
   private music = 0.55
   private effects = 0.85
@@ -101,10 +102,13 @@ export class Sound {
   unlock() {
     if (typeof AudioContext === 'undefined') return
     if (!this.mixer) {
+      let ctx: AudioContext | undefined
       try {
-        this.mixer = createMixer()
+        ctx = new AudioContext()
+        this.mixer = createMixer(ctx)
       } catch {
-        // A denied or unavailable output device must not block play.
+        // A partially built graph may already have running oscillators.
+        void ctx?.close().catch(() => {})
         return
       }
       this.setVolume(this.master, this.music, this.effects)
@@ -128,16 +132,45 @@ export class Sound {
     mix.effects.gain.setTargetAtTime(effects, now, 0.015)
   }
 
+  private effect(bus: AudioNode, hz: number, endHz: number, level: number,
+                 duration: number, delay = 0, type: OscillatorType = 'sine') {
+    const osc = strike(bus, hz, endHz, level, duration, delay, type)
+    this.cues.add(osc)
+    osc.onended = () => { this.cues.delete(osc) }
+  }
+
+  /** Clear run-specific sounds without restarting the music or resuming a paused context. */
+  reset() {
+    this.tick = -1
+    this.failed = this.riding = this.boosting = this.left = false
+    this.nextMix = this.impact = this.landing = this.stride = 0
+    const mix = this.mixer
+    if (!mix) return
+    const now = mix.ctx.currentTime
+    for (const osc of this.cues) {
+      osc.onended = null
+      osc.disconnect()
+      osc.stop(now)
+    }
+    this.cues.clear()
+    mix.motor.gain.setValueAtTime(0, now)
+    mix.engine.setValueAtTime(78, now)
+    mix.coil.setValueAtTime(159, now)
+    mix.wind.gain.setValueAtTime(0.025, now)
+    mix.intake.frequency.setValueAtTime(310, now)
+  }
+
   click() {
     if (!this.mixer) return
-    strike(this.mixer.effects, 880, 880, 0.09, 0.09)
-    strike(this.mixer.effects, 1320, 1320, 0.06, 0.12, 0.035)
+    this.effect(this.mixer.effects, 880, 880, 0.09, 0.09)
+    this.effect(this.mixer.effects, 1320, 1320, 0.06, 0.12, 0.035)
   }
 
   update(state: PlayerState, dt: number) {
     const mix = this.mixer
     if (!mix) return
     const now = mix.ctx.currentTime
+    if (state.tick < this.tick) this.reset()
     const fx = mix.effects
     const speed = Math.hypot(state.velocity.x, state.velocity.z)
 
@@ -162,33 +195,28 @@ export class Sound {
       this.nextMix = now + 1 / 40
     }
 
-    if (state.tick < this.tick) {
-      this.tick = -1
-      this.failed = this.riding = this.boosting = false
-      this.impact = this.landing = this.stride = 0
-    }
     if (state.failed && !this.failed) {
-      strike(fx, 440, 48, 0.23, 0.65, 0, 'triangle')
-      strike(fx, 146, 38, 0.22, 0.82, 0.06)
+      this.effect(fx, 440, 48, 0.23, 0.65, 0, 'triangle')
+      this.effect(fx, 146, 38, 0.22, 0.82, 0.06)
     } else if (!state.failed) {
       if (this.riding !== state.riding) {
         const a = state.riding ? 146 : 587
         const b = state.riding ? 587 : 146
-        strike(fx, a, b, 0.17, 0.36, 0, 'triangle')
-        strike(fx, b, b, 0.08, 0.32, 0.16)
+        this.effect(fx, a, b, 0.17, 0.36, 0, 'triangle')
+        this.effect(fx, b, b, 0.08, 0.32, 0.16)
       }
       if (state.boosting && !this.boosting) {
-        strike(fx, 65, 170, 0.21, 0.58)
-        strike(fx, 220, 880, 0.092, 0.45, 0.03, 'triangle')
+        this.effect(fx, 65, 170, 0.21, 0.58)
+        this.effect(fx, 220, 880, 0.092, 0.45, 0.03, 'triangle')
       }
-      if (state.jumpTick > this.tick) strike(fx, 175, 480, 0.15, 0.28)
+      if (state.jumpTick > this.tick) this.effect(fx, 175, 480, 0.15, 0.28)
       if (state.impact > this.impact) {
-        strike(fx, 170, 42, 0.17 + state.impact * 0.2, 0.28, 0, 'triangle')
-        strike(fx, 1180, 180, 0.12, 0.11, 0, 'sawtooth')
+        this.effect(fx, 170, 42, 0.17 + state.impact * 0.2, 0.28, 0, 'triangle')
+        this.effect(fx, 1180, 180, 0.12, 0.11, 0, 'sawtooth')
       }
       if (state.landing > this.landing) {
-        strike(fx, 127, 44, 0.17 + state.landing * 0.23, 0.25)
-        strike(fx, 560, 160, 0.09, 0.08, 0, 'triangle')
+        this.effect(fx, 127, 44, 0.17 + state.landing * 0.23, 0.25)
+        this.effect(fx, 560, 160, 0.09, 0.08, 0, 'triangle')
       }
 
       if (state.grounded && !state.riding && speed > 0.6) {
@@ -197,8 +225,8 @@ export class Sound {
           this.stride %= 1
           this.left = !this.left
           const foot = this.left ? mix.left : mix.right
-          strike(foot, this.left ? 148 : 161, 62, 0.145, 0.125)
-          strike(foot, this.left ? 960 : 840, 320, 0.075, 0.063, 0, 'triangle')
+          this.effect(foot, this.left ? 148 : 161, 62, 0.145, 0.125)
+          this.effect(foot, this.left ? 960 : 840, 320, 0.075, 0.063, 0, 'triangle')
         }
       } else this.stride = 0
     }
@@ -211,7 +239,8 @@ export class Sound {
   }
 
   dispose() {
-    void this.mixer?.ctx.close()
+    this.reset()
+    void this.mixer?.ctx.close().catch(() => {})
     this.mixer = undefined
   }
 }

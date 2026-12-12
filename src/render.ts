@@ -10,12 +10,14 @@ import { buildCourse } from './world/course'
 /** A low-resolution reflection studio for the titanium and graphite surfaces. */
 function reflections() {
   const pixels = new Uint8Array(128 * 64 * 4)
+  const panel = [208, 241, 255, 255]
+  const upper = [78, 110, 146, 255]
+  const lower = [19, 33, 48, 255]
   for (let y = 0; y < 64; y++) {
     for (let x = 0; x < 128; x++) {
       const sky = y > 28
       const light = sky && ((x % 32 < 6 && y < 46) || y > 54)
-      const rgb = light ? [208, 241, 255] : sky ? [78, 110, 146] : [19, 33, 48]
-      pixels.set([...rgb, 255], 4 * (y * 128 + x))
+      pixels.set(light ? panel : sky ? upper : lower, 4 * (y * 128 + x))
     }
   }
   const texture = new THREE.DataTexture(pixels, 128, 64)
@@ -84,7 +86,7 @@ export class Stage {
   private readonly scene = new THREE.Scene()
   private readonly renderer: THREE.WebGLRenderer
   private readonly sun = new THREE.DirectionalLight(0xe3faff, 2.3)
-  private readonly effect: Bloom | undefined
+  private effect?: Bloom
   private readonly avatar = new Avatar()
   private readonly animateCity: ReturnType<typeof buildCity>
   private readonly animateAir = atmosphere(this.scene)
@@ -95,11 +97,9 @@ export class Stage {
     this.camera = new FollowCamera(sim, config)
     this.renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
     this.renderer.shadowMap.type = THREE.PCFShadowMap
-    if (this.renderer.extensions.has('EXT_color_buffer_float')) this.effect = new Bloom()
     const { scene, sun } = this
     scene.environment = reflections()
     scene.environmentIntensity = 0.85
-    sun.castShadow = true
     sun.shadow.mapSize.set(1024, 1024)
     Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 90 })
     sun.shadow.camera.updateProjectionMatrix()
@@ -113,19 +113,25 @@ export class Stage {
     buildCourse(scene)
     scene.add(this.avatar.root)
     this.resize()
+    canvas.addEventListener('webglcontextlost', this.releaseResources)
   }
 
   resize() {
     const { renderer, config } = this
-    renderer.shadowMap.enabled = config.high
+    this.sun.castShadow = renderer.shadowMap.enabled = config.high
     const ratio = Math.min(devicePixelRatio, config.resolution / 100)
-    renderer.setPixelRatio(ratio)
-    renderer.setSize(innerWidth, innerHeight, false)
+    renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio)
+    if (!config.high) {
+      this.releaseTargets()
+      return
+    }
     const { width, height } = renderer.domElement
+    if (renderer.extensions.has('EXT_color_buffer_float')) this.effect ??= new Bloom()
     this.effect?.resize(width, height, Math.min(4, renderer.capabilities.maxSamples))
   }
 
   reset() {
+    this.time = 0
     this.camera.reset()
     this.avatar.reset()
   }
@@ -149,24 +155,39 @@ export class Stage {
     else renderer.render(scene, camera.view)
   }
 
-  dispose() {
-    this.avatar.dispose()
+  private releaseTargets() {
     this.effect?.dispose()
+    this.effect = undefined
     this.sun.shadow.dispose()
+    this.sun.shadow.map = null
+  }
+
+  // Release Three's disposal listeners before it recreates WebGL caches.
+  // CPU-side geometry, images and the pose remain available for reupload.
+  private readonly releaseResources = () => {
+    this.avatar.dispose()
+    this.releaseTargets()
     this.scene.environment?.dispose()
+    const geometries = new Set<THREE.BufferGeometry>()
     const materials = new Set<THREE.Material>()
     this.scene.traverse(node => {
       if (node instanceof THREE.InstancedMesh) node.dispose()
       if (node instanceof THREE.Mesh || node instanceof THREE.Points || node instanceof THREE.Line) {
-        node.geometry.dispose()
+        geometries.add(node.geometry)
         if (Array.isArray(node.material)) node.material.forEach(m => materials.add(m))
         else materials.add(node.material)
       }
     })
+    for (const geometry of geometries) geometry.dispose()
     for (const material of materials) {
       for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose()
       material.dispose()
     }
+  }
+
+  dispose() {
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.releaseResources)
+    this.releaseResources()
     this.renderer.dispose()
   }
 }
