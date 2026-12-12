@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import { towerSolids } from './towers'
+import type { Solid } from './layout'
 
 const TAU = Math.PI * 2
 const alloy = 0x536b7e, shell = 0x26333d, voidMetal = 0x0b1522, copper = 0xc77a45
 const ice = 0x5ce8f5, lamp = 0xffb347, violet = 0xa78bfa
 
 /** Share the draw calls for panels, bus lines and sockets across the vault. */
-class Assembly {
+export class Assembly {
   private parts: { matrix: THREE.Matrix4, color: THREE.Color }[] = []
   private local = new THREE.Object3D()
   frame = new THREE.Matrix4()
@@ -37,18 +38,18 @@ class Assembly {
 }
 
 /** One procedural atlas lets every bank carry its own maintenance address. */
-function labels(scene: THREE.Scene) {
+function labels(scene: THREE.Object3D, banks: readonly Solid[]) {
   const canvas = document.createElement('canvas')
   const size = 256
   const columns = 4
-  const rows = Math.ceil(towerSolids.length / columns)
+  const rows = Math.ceil(banks.length / columns)
   canvas.width = columns * size
   canvas.height = rows * size
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   const faces: number[] = []
   const uvs: number[] = []
-  towerSolids.forEach(({ center: [x, , z], size: [w, , d] }, i) => {
+  banks.forEach(({ center: [x, , z], size: [w, , d] }, i) => {
     const col = i % columns
     const row = Math.floor(i / columns)
     ctx.setTransform(1, 0, 0, 1, col * size, row * size)
@@ -82,10 +83,10 @@ function labels(scene: THREE.Scene) {
   scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map })))
 }
 
-function vaultBanks(scene: THREE.Scene, panel: Assembly, led: Assembly, pipes: Assembly,
+function vaultBanks(scene: THREE.Object3D, banks: readonly Solid[], panel: Assembly, led: Assembly, pipes: Assembly,
                     metal: THREE.Material, light: THREE.Material, box: THREE.BufferGeometry) {
   const detail: { x: number, z: number, faces: THREE.Group }[] = []
-  towerSolids.forEach(({ center: [x, y, z], size: [w, h, d] }, i) => {
+  banks.forEach(({ center: [x, y, z], size: [w, h, d] }, i) => {
     // The full-height silhouettes and long status lights stay in the global
     // batches. Small fins and contacts can be culled one bank at a time.
     const fins = new Assembly()
@@ -163,12 +164,13 @@ function vaultBanks(scene: THREE.Scene, panel: Assembly, led: Assembly, pipes: A
   }
 }
 
-function horizon(panel: Assembly, led: Assembly) {
+function horizon(panel: Assembly, led: Assembly, extended: boolean) {
   // The outlying dies form a second, lower-detail ring around the access aisle.
-  for (let i = 0; i < 52; i++) {
-    const a = TAU * i / 52
-    const x = 23 + Math.sin(a) * (134 + (i * 13) % 47)
-    const z = -55 + Math.cos(a) * (170 + (i * 7) % 39)
+  const count = extended ? 108 : 52
+  for (let i = 0; i < count; i++) {
+    const a = TAU * i / count
+    const x = extended ? 35 + Math.sin(a) * (202 + i % 29) : 23 + Math.sin(a) * (134 + (i * 13) % 47)
+    const z = extended ? 110 + Math.cos(a) * (448 + i % 47) : -55 + Math.cos(a) * (170 + (i * 7) % 39)
     const top = 22 + (i * 31) % 81
     const w = 10 + (i * 11) % 12
     panel.add(x, top / 2 - 40, z, w, top + 80, 16, shell)
@@ -182,21 +184,24 @@ function horizon(panel: Assembly, led: Assembly) {
   }
   // Substrate deep in the chasm. The transport lines below the player imply
   // a second layer of traffic if the camera looks down over a ledge.
-  panel.add(20, -78, -55, 320, 3, 380, voidMetal)
+  const z = extended ? 110 : -55
+  const span = extended ? 900 : 380
+  panel.add(20, -78, z, 320, 3, span, voidMetal)
   for (let i = 0; i < 20; i++) {
     const x = -98 + i * 12
     const y = -64 + (i * 17) % 38
-    panel.add(x, y - 1.5, -55, 8, 3, 364, shell)
-    led.add(x - 2, y, -55, 0.32, 0.1, 364, i % 3 ? ice : lamp, 1.4)
-    led.add(x - 1, y, -55, 0.14, 0.1, 364, ice)
+    panel.add(x, y - 1.5, z, 8, 3, span - 16, shell)
+    led.add(x - 2, y, z, 0.32, 0.1, span - 16, i % 3 ? ice : lamp, 1.4)
+    led.add(x - 1, y, z, 0.14, 0.1, span - 16, ice)
   }
 }
 
-function processor(scene: THREE.Scene, metal: THREE.Material,
+function processor(scene: THREE.Object3D, extended: boolean, metal: THREE.Material,
                    light: THREE.Material, box: THREE.BufferGeometry) {
   const hub = new THREE.Group()
   // Leave clearance for a fully extended camera boom over a jumping rider.
-  hub.position.set(0, 31, -120)
+  if (extended) hub.position.set(22, 36, -158)
+  else hub.position.set(0, 31, -120)
   scene.add(hub)
   const armature = new THREE.Group()
   const chip = new THREE.Group()
@@ -280,7 +285,7 @@ function processor(scene: THREE.Scene, metal: THREE.Material,
 }
 
 /** Parallel optical buses spanning the spaces between banks. */
-function traffic(scene: THREE.Scene, panel: Assembly, led: Assembly,
+function traffic(scene: THREE.Object3D, extended: boolean, panel: Assembly, led: Assembly,
                  box: THREE.BufferGeometry, light: THREE.Material) {
   const lanes = [
     [-24, 22, -49, 306, 0],
@@ -292,6 +297,11 @@ function traffic(scene: THREE.Scene, panel: Assembly, led: Assembly,
     [18, -22, -80, 288, Math.PI / 2],
     [18, -19, -7, 288, Math.PI / 2],
   ]
+  if (extended) {
+    for (const lane of lanes) if (lane[1] > 0) lane[1] += 8
+    lanes.push([-16, 24, 275, 550, 0], [16, 25, 275, 550, 0])
+    for (let i = 0; i < 6; i++) lanes.push([0, i % 2 ? 22 : -12, 143 + i * 64, 314, Math.PI / 2])
+  }
   const packetsPerLane = 6
   const packets = new Assembly()
   const streams = lanes.map(([x, y, z, length, yaw], i) => {
@@ -333,18 +343,19 @@ function traffic(scene: THREE.Scene, panel: Assembly, led: Assembly,
   }
 }
 
-export function buildCity(scene: THREE.Scene) {
+export function buildCity(scene: THREE.Object3D, banks: readonly Solid[] = towerSolids) {
+  const extended = banks !== towerSolids
   const panel = new Assembly()
   const led = new Assembly()
   const pipes = new Assembly()
   const metal = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.36, roughness: 0.52 })
   const light = new THREE.MeshBasicMaterial()
   const box = new THREE.BoxGeometry()
-  labels(scene)
-  const cull = vaultBanks(scene, panel, led, pipes, metal, light, box)
-  horizon(panel, led)
-  const transmit = traffic(scene, panel, led, box, light)
-  const rotate = processor(scene, metal, light, box)
+  labels(scene, banks)
+  const cull = vaultBanks(scene, banks, panel, led, pipes, metal, light, box)
+  horizon(panel, led, extended)
+  const transmit = traffic(scene, extended, panel, led, box, light)
+  const rotate = processor(scene, extended, metal, light, box)
   panel.build(scene, metal, box)
   led.build(scene, light, box)
   pipes.build(scene, metal, new THREE.CylinderGeometry(1, 1, 1, 8, 1, true))

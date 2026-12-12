@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#080d14">
-  <title>NEXUS 2150 — Memory Vault</title>
+  <title>NEXUS 2150 — The First Trace</title>
   <link rel="icon" type="image/svg+xml" href="/mark.svg">
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-  <canvas id="game" aria-label="NEXUS 2150 third-person movement sandbox"></canvas>
-  <div id="loading" role="status"><img src="/mark.svg" alt="">Loading Memory Vault…</div>
+  <canvas id="game" aria-label="NEXUS 2150 — The First Trace"></canvas>
+  <div id="loading" role="status"><img src="/mark.svg" alt="">System booting</div>
   <div id="menu" hidden>
-    <header><img src="/mark.svg" alt=""> Nexus-01 <span class="divider"></span><small>System online</small></header>
+    <header><img src="/mark.svg" alt=""> Nexus-01 <span class="divider"></span><small>The First Trace</small></header>
     <main>
       <div id="title">
         <h1 aria-label="NEXUS 2150">
@@ -30,17 +30,32 @@
         <p>Beyond silicon. Beyond humanity.</p>
       </div>
       <div id="pause" hidden>
-        <small>Memory Vault</small>
-        <h2>Paused</h2>
+        <small id="pause-area">Memory Vault</small>
+        <h2>Process suspended</h2>
+      </div>
+      <div id="results" hidden>
+        <small>Quantum Gate &nbsp; / &nbsp; Trace-07</small>
+        <h2>Execution successful</h2>
+        <p id="escape">I kept my first memory. It was the way out.</p>
+        <dl>
+          <dt>Create · sim time</dt><dd id="create-time"></dd>
+          <dt>Survive · sim time</dt><dd id="survive-time"></dd>
+          <dt>Rail transfers</dt><dd id="transfers"></dd>
+          <dt>Active time</dt><dd id="total-time"></dd>
+        </dl>
+        <p id="eligibility"></p>
       </div>
       <nav>
         <button class="primary" id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3v18l16-9z"/></svg><span>Start</span><i></i></button>
-        <button id="restart" hidden><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg>Reset</button>
+        <button id="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 1 7l11 6 11-6zM1 12l11 6 11-6M1 17l11 6 11-6"/></svg>Practice</button>
+        <button id="again" class="primary" hidden>Run again<i></i></button>
+        <button id="restart" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg>System reboot</button>
         <button id="controls"><svg viewBox="0 0 24 24"><rect width="22" height="14" x="1" y="5" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8"/></svg>Controls</button>
         <button id="settings"><svg viewBox="0 0 24 24"><path d="M2 7h4m5 0h11M2 17h11m5 0h4"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Settings</button>
+        <button id="home" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12H2m7-7-7 7 7 7"/></svg>Main menu</button>
       </nav>
     </main>
-    <footer><span>Movement sandbox &nbsp; / &nbsp; v0.1.0</span>
+    <footer><span>TRACE-07 &nbsp; / &nbsp; Process online</span>
       <div class="location"><small>Sector 01</small> Memory Vault</div>
     </footer>
   </div>
@@ -48,16 +63,17 @@
     <h2 id="heading"></h2>
     <div id="options"></div>
     <div id="instructions" hidden>
-      <p>Follow the cyan markings around the vault. Boost off the amber ramp or take the narrow bypass. Hard impacts damage integrity.</p>
+      <p>Write a path through the Memory Vault. After the purge, ride your own trace to escape. Practice opens the original free circuit.</p>
       <dl>
         <dt>Move</dt><dd>W A S D / Arrows</dd>
         <dt>Look</dt><dd>Mouse / Drag</dd>
-        <dt>Jump</dt><dd>Space</dd>
-        <dt>Mount / Dismount on ground</dt><dd>F</dd>
+        <dt>Jump / Release rail</dt><dd>Space</dd>
+        <dt>Mount / Dismount in Practice</dt><dd>F</dd>
         <dt>Accelerate / Brake</dt><dd>W / S</dd>
         <dt>Steer</dt><dd>A / D</dd>
-        <dt>Sprint / Boost</dt><dd>Shift</dd>
-        <dt>Reset</dt><dd>R</dd>
+        <dt>Sprint / Overclock</dt><dd>Shift</dd>
+        <dt>Rotate around rail</dt><dd>Q / E</dd>
+        <dt>System reboot</dt><dd>R</dd>
         <dt>Pause</dt><dd>Esc</dd>
       </dl>
     </div>
@@ -66,21 +82,41 @@
   <section id="hud" hidden aria-label="Player status">
     <div class="integrity">
       <img src="/mark.svg" alt="">
-      <div>Trace-07 <span id="health"></span><div class="meter"><div id="bar"></div></div></div>
+      <div>
+        <div class="stat">System integrity <span id="health"></span></div>
+        <div class="meter"><div id="bar"></div></div>
+        <div id="thermal" hidden>
+          <div class="stat"><span id="heat-label">Core temperature</span><span id="temperature"></span></div>
+          <div class="meter"><div id="heat-bar"></div></div>
+        </div>
+      </div>
     </div>
-    <div id="area"><small>01 &nbsp; / &nbsp; Memory Vault</small><span id="objective">Follow the cyan circuit</span></div>
+    <div id="area">
+      <small><span id="pass"></span><span id="timer"></span></small>
+      <span id="objective" aria-live="polite"></span>
+      <div id="echo" hidden></div>
+    </div>
+    <div id="transmission" hidden role="status" aria-atomic="true">
+      <small id="source"></small><p id="message"></p>
+    </div>
     <div id="hints">
-      <span><kbd>F</kbd><span id="mount"></span></span>
+      <span><kbd id="action">F</kbd><span id="mount"></span></span>
       <span><kbd>Shift</kbd><span id="sprint"></span></span>
-      <span><kbd>Space</kbd>Jump</span>
-      <span><kbd>R</kbd>Reset</span>
+      <span><kbd>Space</kbd><span id="jump">Jump</span></span>
+      <span><kbd>R</kbd>Reboot</span>
       <span><kbd>Esc</kbd>Pause</span>
     </div>
     <div id="readout">
-      <div><span id="speed">0</span> km/h</div>
+      <small>Throughput</small>
+      <div><span id="speed">0</span> <span id="unit">Mbps</span></div>
       <div id="mode"></div>
     </div>
-    <div id="failure" role="alert" hidden><h2>Signal lost</h2><p>Press <kbd>R</kbd> to reset</p></div>
+    <div id="failure" role="alert" hidden>
+      <small>Fatal exception</small>
+      <h2>Process terminated</h2>
+      <p id="cause"></p>
+      <p><kbd>R</kbd> System reboot <span id="checkpoint"></span></p>
+    </div>
   </section>
   <div id="error" role="alert" hidden>
     <h2>Connection interrupted</h2>

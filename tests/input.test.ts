@@ -65,8 +65,25 @@ it('clears held inputs, buffered presses, mouse changes and reusable sample data
   input.clear()
   expect(frame.jump).toBe(false)
   expect(input.sample(0, 9)).toEqual({
-    forward: 0, right: 0, sprint: false, jump: false, interact: false, cameraYaw: 0, manualLook: false,
+    forward: 0, right: 0, rotate: 0, sprint: false, jump: false, interact: false, cameraYaw: 0, manualLook: false,
   })
+})
+
+it('orders queued changes by time, preserves ties and rejects stale held-key events', () => {
+  const input = new TickInput(() => {})
+  input.push({ ms: 50, code: 'KeyQ', down: false })
+  input.push({ ms: 14, code: 'KeyQ', down: true })
+  input.push({ ms: 16, code: 'KeyE', down: true })
+  input.push({ ms: 16, code: 'KeyE', down: false })
+  input.push({ ms: 7, yaw: 0.2 })
+  expect(input.sample(0, 8).cameraYaw).toBe(0.2)
+  expect(input.sample(0, 17).rotate).toBe(-1)
+  expect(input.sample(0, 50).rotate).toBe(0)
+  input.push({ ms: 28, code: 'KeyQ', down: true })
+  input.push({ ms: 52, code: 'KeyE', down: true })
+  expect(input.sample(0, 58).rotate).toBe(1)
+  input.clear()
+  expect(input.sample(0, 59).rotate).toBe(0)
 })
 
 it('bounds pending events and invalidates timing if input had to be dropped', () => {

@@ -4,7 +4,7 @@ const keys = {
   KeyW: 'forward', ArrowUp: 'forward', KeyS: 'back', ArrowDown: 'back',
   KeyD: 'right', ArrowRight: 'right', KeyA: 'left', ArrowLeft: 'left',
   ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyF: 'interact', Space: 'jump',
-  KeyR: 'reset', Escape: 'pause',
+  KeyR: 'reset', Escape: 'pause', KeyQ: 'rotateLeft', KeyE: 'rotateRight',
 } as const
 type Code = keyof typeof keys
 type Change = { ms: number, code: Code, down: boolean } | { ms: number, yaw: number }
@@ -19,6 +19,7 @@ export interface InputSource {
 export class TickInput implements InputSource {
   private readonly pending: Change[] = []
   private readonly held = new Set<Code>()
+  private readonly lastApplied = new Map<Code, number>()
   private readonly frame: Input = {
     forward: 0, right: 0, sprint: false, jump: false, interact: false, cameraYaw: 0,
   }
@@ -26,11 +27,21 @@ export class TickInput implements InputSource {
   constructor(private overflow: () => void) {}
 
   push(change: Change) {
+    if (!Number.isFinite(change.ms) || ('yaw' in change && !Number.isFinite(change.yaw))) return
+    // A delayed down event cannot resurrect a key released on a later tick.
+    if ('code' in change && change.ms < (this.lastApplied.get(change.code) ?? -Infinity)) return
     if (this.pending.length >= 1024) {
       this.clear()
       this.overflow()
     }
-    this.pending.push(change)
+    // Usually append. Insert late events ahead of future ones, retaining delivery
+    // order for ties when the browser quantizes several events to one timestamp.
+    let index = this.pending.length
+    while (index && change.ms < this.pending[index - 1].ms) {
+      this.pending[index] = this.pending[index - 1]
+      index--
+    }
+    this.pending[index] = change
   }
 
   sample(yaw: number, deadlineMs: number) {
@@ -44,7 +55,10 @@ export class TickInput implements InputSource {
       if ('yaw' in event) {
         f.cameraYaw += event.yaw
         f.manualLook = true
-      } else if (event.down) {
+        continue
+      }
+      this.lastApplied.set(event.code, event.ms)
+      if (event.down) {
         this.held.add(event.code)
         if (keys[event.code] === 'jump') f.jump = true
         if (keys[event.code] === 'interact') f.interact = true
@@ -57,6 +71,7 @@ export class TickInput implements InputSource {
     const h = this.held
     f.forward = +(h.has('KeyW') || h.has('ArrowUp')) - +(h.has('KeyS') || h.has('ArrowDown'))
     f.right = +(h.has('KeyD') || h.has('ArrowRight')) - +(h.has('KeyA') || h.has('ArrowLeft'))
+    f.rotate = +h.has('KeyE') - +h.has('KeyQ')
     f.sprint = h.has('ShiftLeft') || h.has('ShiftRight')
     return f
   }
@@ -64,7 +79,8 @@ export class TickInput implements InputSource {
   clear() {
     this.pending.length = 0
     this.held.clear()
-    this.frame.forward = this.frame.right = this.frame.cameraYaw = 0
+    this.lastApplied.clear()
+    this.frame.forward = this.frame.right = this.frame.rotate = this.frame.cameraYaw = 0
     this.frame.jump = this.frame.sprint = this.frame.interact = this.frame.manualLook = false
   }
 }

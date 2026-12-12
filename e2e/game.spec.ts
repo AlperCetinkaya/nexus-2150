@@ -6,6 +6,8 @@ declare global {
       tick: number, position: number[], phase: string, speed: number, paused: boolean,
       camera: number, yaw: number, grounded: boolean, integrity: number,
       recorded: number, hash: number, lookYaw: number, lost: boolean, elapsed: number,
+      pass?: string, arc: number, angle: number, checkpoint: number, heat: number,
+      echoTick: number, transfers: number, purged: boolean, elapsedTicks: number,
       discarded: number, eligible: boolean, invalidReason: string | null,
     }
   }
@@ -36,7 +38,7 @@ test('walk, sprint, jump, ride, brake, steer, reset, look and pause in the produ
   page.setDefaultTimeout(30_000)
   const key = page.keyboard
   const snap = () => page.evaluate(() => window.nexusSnapshot)
-  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'Practice' }).click()
   await expect(page.locator('#hud')).toBeVisible()
   await key.down('w')
   await page.waitForFunction(() => window.nexusSnapshot.position[2] < -0.5)
@@ -124,7 +126,7 @@ test('controls, compact layout, persisted settings and real focus loss', async (
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nexus-2150.settings.v1')!).sensitivity)).toBe(10)
   await page.getByRole('button', { name: 'Back' }).click()
   await page.screenshot({ path: info.outputPath('compact.png') })
-  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'Practice' }).click()
   await page.keyboard.down('ArrowUp')
   await page.waitForFunction(() => window.nexusSnapshot.speed > 0)
   const other = await context.newPage()
@@ -142,7 +144,7 @@ test('losing mouse capture and WebGL suspends play until explicit resume', async
   await page.setViewportSize({ width: 720, height: 405 })
   const errors = await load(page)
   const snapshot = () => page.evaluate(() => window.nexusSnapshot)
-  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'Practice' }).click()
   await page.waitForFunction(() => document.pointerLockElement?.id === 'game', null, { timeout: 15000 })
   await page.keyboard.down('w')
   await page.waitForFunction(() => window.nexusSnapshot.speed > 1)
@@ -201,4 +203,65 @@ test('a missing physics binary offers recovery before the menu enables play', as
   await expect(page.locator('#reload')).toBeEnabled()
   await expect(page.locator('#play')).toBeHidden()
   expect(uncaught).toEqual([])
+})
+
+test('escapes via a recorded underpass in The First Trace', async ({ page }, info) => {
+  // SwiftShader may discard a significant portion of active time. Keep the
+  // actual input clock, simulation, rendering and timing policy intact.
+  test.setTimeout(1_200_000)
+  page.setDefaultTimeout(240_000)
+  await page.setViewportSize({ width: 640, height: 360 })
+  const errors = await load(page)
+  const key = page.keyboard
+  const snap = () => page.evaluate(() => window.nexusSnapshot)
+  const shot = async (name: string) => {
+    const s = await snap()
+    console.log(name, s.tick, s.pass, s.checkpoint, s.phase, s.elapsed, s.discarded)
+    await page.screenshot({ path: info.outputPath(name + '.png') })
+    expect(errors).toEqual([])
+  }
+  await page.locator('#play').click()
+  await expect(page.locator('#pass')).toContainText('System boot')
+  await key.down('w')
+  await page.waitForFunction(() => window.nexusSnapshot.tick > 30)
+  await shot('boot')
+  await key.down('Shift')
+  await page.waitForFunction(() => window.nexusSnapshot.position[2] < 362.8)
+  await key.press('Space')
+  await page.waitForFunction(() => window.nexusSnapshot.phase === 'airborne')
+  await page.waitForFunction(() => window.nexusSnapshot.position[2] < 299)
+  await key.press('f')
+  await page.waitForFunction(() => window.nexusSnapshot.checkpoint === 3)
+  await page.waitForFunction(() => window.nexusSnapshot.heat > 10)
+  await expect(page.locator('#unit')).toHaveText('Gbps')
+  await shot('overclock')
+  await page.waitForFunction(() => window.nexusSnapshot.pass === 'create')
+  await shot('create')
+  await page.waitForFunction(() => window.nexusSnapshot.checkpoint >= 7, null, { timeout: 480_000 })
+  await shot('loop')
+  await page.waitForFunction(() => window.nexusSnapshot.checkpoint === 10)
+  await key.down('q')
+  await page.waitForFunction(() => window.nexusSnapshot.purged)
+  await page.waitForFunction(() => Math.abs(window.nexusSnapshot.angle) > 3.13)
+  await key.up('q')
+  await shot('invert')
+  await page.waitForFunction(() => window.nexusSnapshot.arc > 44)
+  await key.press('Space')
+  await page.waitForFunction(() => window.nexusSnapshot.transfers === 1, null, { timeout: 45_000 })
+  await shot('transfer')
+  await expect(page.locator('#echo')).toContainText('ahead')
+  await page.waitForFunction(() => window.nexusSnapshot.pass === 'finished', null, { timeout: 480_000 })
+  await key.up('w')
+  await key.up('Shift')
+  await expect(page.locator('#results')).toBeVisible()
+  const result = await snap()
+  expect(result.phase).toBe('finished')
+  expect(result.echoTick).toBeLessThan(result.elapsedTicks)
+  expect(result.paused).toBe(true)
+  if (result.discarded > 0) expect(result.eligible).toBe(false)
+  await shot('escape')
+  await page.locator('#again').click()
+  await expect(page.locator('#pass')).toContainText('System boot')
+  expect(await snap()).toMatchObject({ checkpoint: 0, purged: false, phase: 'foot' })
+  expect(errors).toEqual([])
 })

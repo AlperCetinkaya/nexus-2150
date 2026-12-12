@@ -2,6 +2,7 @@ import { expect, it, onTestFinished } from 'vitest'
 import { version as gameVersion } from '../package.json'
 import { createSimulation, SIMULATION_VERSION, TICK_RATE, type Input } from '../src/sim'
 import { InputRecording } from '../src/sim/recording'
+import { levelRevision } from '../src/sim/snapshot'
 import { solids, type Solid } from '../src/world/layout'
 
 const idle: Input = { forward: 0, right: 0, cameraYaw: 0, sprint: false, jump: false, interact: false }
@@ -55,7 +56,8 @@ it('resumes steering, manual look and slope velocity from a detached JSON snapsh
     sim.step({ ...idle, forward: 1, cameraYaw: sim.state.lookYaw, manualLook: i === 5, jump: i === 14 })
   const recording = sim.recording
   expect(recording.metadata).toEqual({
-    format: 2, gameVersion, simulationVersion: SIMULATION_VERSION, levelId: 'memory-vault',
+    format: 3, gameVersion, simulationVersion: SIMULATION_VERSION, levelId: 'memory-vault',
+    levelRevision: levelRevision(solids),
     tickRate: TICK_RATE, seed: null, initialState: saved, initialHash: expect.any(Number),
   })
   expect(recording.firstTick).toBe(246)
@@ -145,4 +147,70 @@ it('rejects incompatible or broken snapshots and incomplete replays', async () =
   expect(() => other.verifyReplay(sim.recording)).toThrow('Incomplete')
   sim.recording.metadata.gameVersion = 'other'
   expect(() => other.verifyReplay(sim.recording)).toThrow('Incompatible')
+})
+
+it('rejects changed level geometry under the same ID before restoring the player', async () => {
+  const sim = await fixture()
+  const changed = await fixture([{ ...floor, center: [0, -0.4, 0] }])
+  sim.step(idle)
+  const before = changed.snapshot()
+  expect(sim.snapshot().levelRevision).not.toBe(before.levelRevision)
+  expect(() => changed.restore(sim.snapshot())).toThrow('Incompatible')
+  expect(() => changed.verifyReplay(sim.recording)).toThrow('Incompatible')
+  expect(changed.snapshot()).toEqual(before)
+})
+
+it('rejects finite out-of-range snapshot values without partial mutation', async () => {
+  const sim = await fixture()
+  const before = sim.snapshot()
+  for (const player of [
+    { position: [1e30, 0, 0] }, { velocity: [0, 9000, 0] }, { heat: -1 }, { heat: 101 },
+    { normal: [1, 0, 0] }, { wall: 2 }, { rail: 'not-a-mode' }, { impact: 1.1 },
+    { tick: 2 ** 53 - 500 }, { lookYaw: Number.MAX_VALUE }, { finished: 1 },
+  ]) {
+    const invalid = sim.snapshot()
+    Object.assign(invalid.player, player)
+    expect(() => sim.restore(invalid)).toThrow('Invalid')
+    expect(sim.snapshot()).toEqual(before)
+  }
+  const invalid = sim.snapshot()
+  invalid.motor.turnRate = 1e30
+  expect(() => sim.restore(invalid)).toThrow('Invalid')
+  expect(sim.snapshot()).toEqual(before)
+})
+
+it('preserves heat state and hashes equipment modes independently', async () => {
+  const sim = await fixture()
+  const before = sim.hash()
+  sim.state.heat = 73.125
+  const snapshot = sim.snapshot()
+  sim.reset()
+  expect(sim.state.heat).toBe(0)
+  sim.restore(snapshot)
+  expect(sim.state.heat).toBe(73.125)
+  const hashes = new Set([before, sim.hash()])
+  for (const field of [
+    { overheated: true }, { wall: -1 }, { wall: 1 }, { rail: 'attached' },
+    { rail: 'rotating' }, { finished: true },
+  ]) {
+    sim.restore(snapshot)
+    Object.assign(sim.state, field)
+    hashes.add(sim.hash())
+  }
+  expect(hashes.size).toBe(8)
+})
+
+it('persists rail orbit input and bounds story input at eight minutes', async () => {
+  const sim = await fixture()
+  const start = { ...sim.snapshot(), levelId: 'first-trace' }
+  const recording = new InputRecording(start, sim.hash())
+  for (const rotate of [-1, 1, 0.35]) recording.record({ ...idle, rotate }, 0)
+  expect([1, 2, 3].map(tick => recording.read(tick).input.rotate)).toEqual([-1, 1, 0.35])
+  const limit = TICK_RATE * 60 * 8
+  for (let i = recording.length; i < limit; i++) recording.record(idle, 0)
+  expect(recording.truncated).toBe(false)
+  recording.record(idle, 0)
+  expect(recording.truncated).toBe(true)
+  expect(recording.length).toBe(limit)
+  expect(recording.read(1).input.rotate).toBe(-1)
 })
