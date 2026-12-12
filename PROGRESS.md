@@ -1,10 +1,12 @@
 # Development handoff
 
-## Current gate
-M1/M1.1 merged. Owner manually confirmed walking, running and hoverboard traversal on deployed game. Real hardware FPS, audio and camera comfort remain unmeasured. M2 approved; implementation not started. M3 not authorized.
+## Gate
+M2 owner review on `feat/the-first-trace` from main `886cb44`. M1/M1.1 remains available via Practice. No M3, automatic merge or deployment.
 
-## Active task
-Read MILESTONE_2_SPEC.md and MASTER_PROMPT.md once. Implement M2 incrementally, preserving M1.1. Suggested sequence: trajectory geometry; magnetic physics; purge and Memory Echo; narrative/tutorial and HUD/heat; integration and acceptance tests. Sequence is guidance, not separate release gates.
+## Completed
+- Boot tutorial, checkpoints, heat, two-tier course, wall and scan fields in src/sim/story.ts, drive.ts and src/world/arena.ts.
+- Real trace, purge, transfers, inversion, Memory Echo, gate results and replay validation in src/sim/trajectory.ts, rail.ts and shared runtime. Session-only checkpoints and steering assistance are deliberate.
+- Clean install, strict TypeScript, 87 Vitest tests and production build passed. A Chromium keyboard run completed with one transfer. See MILESTONE_2.md for measured runs and the PR checks for final production browser coverage.
 
-## Handoff format
-Keep this file concise and current: completed work, relevant files, decisions, actual test evidence, blockers and next action. Do not duplicate specifications or full logs. Replace stale progress rather than accumulating a transcript. See MILESTONE_1.md and KNOWN_ISSUES.md for prior evidence and limitations.
+## Next
+Owner playtest on real GPUs, especially Safari and Windows Chromium. Confirm control feel, thermal cues, transfer timing, camera comfort, sound and sustained frame times. Wait for owner approval.

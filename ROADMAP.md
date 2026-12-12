@@ -5,4 +5,4 @@
 - M4 Art/audio: articulated avatar, detailed computer architecture, effects, readable HUD, original audio.
 - M5 Release: settings, accessibility, gamepad/touch, performance, regression tests, Pages deployment and verified URL.
 Each milestone requires actual test results, known issues and meaningful commits. Do not advance on broken acceptance criteria. Cinematic replay and additional regions are optional post-release.
-Status: M1/M1.1 merged; owner manually exercised basic movement and board. See MILESTONE_1.md for verification limits. M2 authorized; M3 remains gated.
+Status: M1/M1.1 merged; owner manually exercised basic movement and board. See MILESTONE_1.md for verification limits. M2 ready for owner review. See MILESTONE_2.md. M3 remains gated.
