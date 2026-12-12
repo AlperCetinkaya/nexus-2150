@@ -10,40 +10,51 @@ import { solids } from './world/layout'
 
 async function start() {
   const canvas = get<HTMLCanvasElement>('game')
-  if (!canvas.getContext('webgl2', { powerPreference: 'high-performance' })) {
+  const gl = canvas.getContext('webgl2', { powerPreference: 'high-performance' })
+  if (!gl) {
     showError('WebGL 2 is required. Check hardware acceleration or try another browser.')
     return
   }
   const config = loadSettings()
-  const sound = new Sound()
   const clock = new Clock(STEP)
   const sim = await createSimulation(solids)
   const { state } = sim
-  const stage = new Stage(canvas, sim, config)
+  let stage: Stage
+  try {
+    stage = new Stage(canvas, sim, config)
+  } catch (error) {
+    sim.dispose()
+    throw error
+  }
+  const sound = new Sound()
   const previous = new Vector3()
   const position = new Vector3()
   let previousYaw = 0
   let steering = 0
   let title = true
-  let last = performance.now()
+  let lastDraw = performance.now()
   let raf = 0
   let lost = false
   sim.paused = true
 
+  function resize() {
+    if (lost) return
+    stage.resize()
+    if (sim.paused) draw(0)
+  }
+
   function configure(graphics: boolean) {
     sound.setVolume(config.master / 100, config.music / 100, config.effects / 100)
-    if (graphics) {
-      stage.resize()
-      if (sim.paused && !lost) draw(0)
-    }
+    if (graphics) resize()
   }
   configure(false)
   const ui = new Interface(config, configure)
 
   function play() {
-    if (lost) return
+    if (lost || !sim.paused || document.hidden) return
     title = sim.paused = false
-    last = performance.now()
+    lastDraw = performance.now()
+    clock.resume(lastDraw)
     ui.show('playing')
     ui.update(state)
     input.capture()
@@ -53,47 +64,59 @@ async function start() {
 
   function pause() {
     if (sim.paused) return
+    // Close the active interval before changing the simulation's pause flag.
+    clock.pause(performance.now(), step)
     sim.paused = true
     input.clear()
-    if (document.pointerLockElement) document.exitPointerLock()
+    input.release()
     sound.pause()
     ui.show('paused')
   }
 
   function reset() {
     input.clear()
-    stage.reset()
-    clock.reset()
     sim.reset()
+    clock.reset()
     previous.copy(state.position)
     previousYaw = steering = 0
-    sound.click()
+    stage.reset()
+    sound.reset()
+    lastDraw = performance.now()
+    if (!sim.paused) {
+      clock.resume(lastDraw)
+      sound.click()
+    }
     ui.update(state)
   }
 
   const input = new KeyboardMouse(canvas, {
-    playing: () => !sim.paused,
-    look: (dx, dy) => stage.camera.look(dx, dy),
+    playing: () => !sim.paused && !lost,
+    sensitivity: () => config.sensitivity,
+    pitch: delta => stage.camera.tilt(delta),
+    overflow: () => clock.invalidate('input-overflow'),
     escape: () => {
-      if (!title && !ui.inDialog) {
+      if (!title && !ui.inDialog && !lost) {
         if (sim.paused) play()
         else pause()
       }
     },
+    pause,
     reset,
   })
   get('play').onclick = play
   get('restart').onclick = () => { reset(); play() }
 
-  function step() {
+  function step(activeSeconds: number) {
     previous.copy(state.position)
     previousYaw = state.yaw
-    const sample = input.sample(stage.camera.yaw)
+    const sample = input.sample(state.lookYaw, clock.deadlineMs(activeSeconds))
     steering = sample.right
     sim.step(sample)
+    if (sim.recording.truncated) clock.invalidate('recording-full')
+    if (state.failed) clock.invalidate('failure')
   }
 
-  // Read-only diagnostics for real browser runs. There are no test-only state setters.
+  // Read-only diagnostics for browser checks. No test-only state setters.
   if (new URLSearchParams(location.search).has('diagnostics')) {
     Object.defineProperty(window, 'nexusSnapshot', {
       configurable: true,
@@ -101,12 +124,15 @@ async function start() {
         tick: state.tick, paused: sim.paused, phase: state.phase,
         position: state.position.toArray(), yaw: state.yaw, camera: stage.camera.yaw,
         speed: state.velocity.length(), grounded: state.grounded, integrity: state.integrity,
+        lookYaw: state.lookYaw, hash: sim.hash(), recorded: sim.recording.length,
+        elapsed: clock.elapsedSeconds, discarded: clock.discardedSeconds,
+        eligible: clock.eligible, invalidReason: clock.invalidReason, lost,
       }),
     })
   }
 
   function draw(dt: number) {
-    const alpha = clock.advance(dt, sim.paused, step)
+    const alpha = clock.alpha
     position.lerpVectors(previous, state.position, alpha)
     const turn = state.yaw - previousYaw
     const yaw = previousYaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha
@@ -117,37 +143,65 @@ async function start() {
     stage.draw(position, yaw, steering, dt, title)
   }
 
-  function frame(now: number) {
-    const dt = Math.max(0, Math.min(0.15, (now - last) / 1000))
-    last = now
-    if ((!sim.paused || title) && !document.hidden && !lost) draw(dt)
+  function frame() {
+    if ((!sim.paused || title) && !document.hidden && !lost) {
+      const now = performance.now()
+      if (!sim.paused) clock.advanceTo(now, step)
+      // Visual effects can clamp their own delta without hiding simulation stalls.
+      draw(Math.min(0.15, (now - lastDraw) / 1000))
+      lastDraw = now
+    }
     raf = requestAnimationFrame(frame)
   }
 
-  window.addEventListener('blur', pause)
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
-  window.addEventListener('resize', () => {
-    stage.resize()
-    if (sim.paused && !lost) draw(0)
-  })
+  const events = new AbortController()
+  const options = { signal: events.signal }
+  window.addEventListener('blur', pause, options)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause() }, options)
+  window.addEventListener('resize', resize, options)
+  // Registered after Three's listeners so its caches are ready on restoration.
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault()
     lost = true
     pause()
-    showError('Graphics context lost. Reload to restart at the Memory Vault.')
-  })
-  window.addEventListener('pagehide', event => {
-    pause()
-    if (event.persisted) return
+    get('menu').hidden = true
+    showError('Graphics interrupted. Waiting for recovery. Reload if the problem persists.')
+  }, options)
+  canvas.addEventListener('webglcontextrestored', () => {
+    try {
+      stage.resize()
+      draw(0)
+      lost = false
+      lastDraw = performance.now()
+      get('error').hidden = true
+      ui.show(title ? 'title' : 'paused')
+    } catch (error) {
+      console.error(error)
+      showError('Graphics recovery failed. Reload to restart at the Memory Vault.')
+    }
+  }, options)
+  function dispose() {
     cancelAnimationFrame(raf)
+    events.abort()
     input.dispose()
     sound.dispose()
     sim.dispose()
     stage.dispose()
-  })
-  draw(0.15)
-  ui.show('title')
-  raf = requestAnimationFrame(frame)
+    Reflect.deleteProperty(window, 'nexusSnapshot')
+  }
+  window.addEventListener('pagehide', event => {
+    pause()
+    if (!event.persisted) dispose()
+  }, options)
+
+  try {
+    draw(0.15)
+    ui.show('title')
+    raf = requestAnimationFrame(frame)
+  } catch (error) {
+    dispose()
+    throw error
+  }
 }
 
 start().catch(error => {

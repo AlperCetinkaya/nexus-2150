@@ -11,7 +11,6 @@ export class FollowCamera {
   private readonly lead = new Vector3()
   private pitch = 0.195
   private boom = 5
-  private manual = 0
   private ride = 0
   private time = 0
   private menu = 1
@@ -19,15 +18,12 @@ export class FollowCamera {
 
   constructor(private sim: Simulation, private config: Settings) {}
 
-  look(dx: number, dy: number) {
-    const scale = this.config.sensitivity * 0.000025
-    this.yaw -= dx * scale
-    this.pitch = clamp(this.pitch + dy * scale, -0.48, 1.03)
-    this.manual = 1
+  tilt(delta: number) {
+    this.pitch = clamp(this.pitch + delta, -0.48, 1.03)
   }
 
   reset() {
-    this.ride = this.manual = this.yaw = this.menu = 0
+    this.ride = this.time = this.yaw = this.menu = 0
     this.pitch = 0.195
     this.boom = 5
     this.view.fov = this.config.fov
@@ -39,16 +35,12 @@ export class FollowCamera {
     const { velocity } = state
     const aspect = innerWidth / innerHeight
     this.time += dt
-    this.manual = Math.max(0, this.manual - dt)
+    this.yaw = state.lookYaw
     const speed = Math.hypot(velocity.x, velocity.z)
     const fast = clamp(speed / 32, 0, 1)
     this.ride = damp(this.ride, Number(state.riding), 5, dt)
     this.menu = title ? 1 : config.reduced ? 0 : damp(this.menu, 0, 6, dt)
-    if (state.riding && !this.manual) {
-      const turn = state.yaw - this.yaw
-      this.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-7 * dt))
-      this.pitch = damp(this.pitch, 0.2, 2, dt)
-    }
+    if (state.riding && !state.manualLookTicks) this.pitch = damp(this.pitch, 0.2, 2, dt)
 
     const m = this.menu
     const orbit = config.reduced ? 0 : Math.sin(this.time * 0.16) * 0.045
