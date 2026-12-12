@@ -5,6 +5,8 @@ import { FollowCamera } from './camera'
 import type { Settings } from './settings'
 import type { Simulation } from './sim'
 import { buildCity } from './world/city'
+import { buildStoryWorld } from './world/storyWorld'
+import { TraceVisual } from './traceVisual'
 import { buildCourse } from './world/course'
 
 /** A low-resolution reflection studio for the titanium and graphite surfaces. */
@@ -88,9 +90,13 @@ export class Stage {
   private readonly sun = new THREE.DirectionalLight(0xe3faff, 2.3)
   private effect?: Bloom
   private readonly avatar = new Avatar()
+  private readonly practice = new THREE.Group()
+  private readonly chapter = new THREE.Group()
+  private readonly trace = new TraceVisual(this.scene)
+  private animateChapter?: ReturnType<typeof buildStoryWorld>
   private readonly animateCity: ReturnType<typeof buildCity>
   private readonly animateAir = atmosphere(this.scene)
-  readonly camera: FollowCamera
+  camera: FollowCamera
   private time = 0
 
   constructor(canvas: HTMLCanvasElement, private sim: Simulation, private config: Settings) {
@@ -109,8 +115,9 @@ export class Stage {
     const rim = new THREE.DirectionalLight(0x5ce8f5, 1.2)
     rim.position.set(3, 2, -4)
     scene.add(rim)
-    this.animateCity = buildCity(scene)
-    buildCourse(scene)
+    scene.add(this.practice, this.chapter)
+    this.animateCity = buildCity(this.practice)
+    buildCourse(this.practice)
     scene.add(this.avatar.root)
     this.resize()
     canvas.addEventListener('webglcontextlost', this.releaseResources)
@@ -130,18 +137,29 @@ export class Stage {
     this.effect?.resize(width, height, Math.min(4, renderer.capabilities.maxSamples))
   }
 
-  reset() {
-    this.time = 0
-    this.camera.reset()
-    this.avatar.reset()
+  select(sim: Simulation) {
+    this.sim = sim
+    this.camera = new FollowCamera(sim, this.config)
+    this.practice.visible = !sim.story
+    this.chapter.visible = !!sim.story
+    if (sim.story) this.animateChapter ??= buildStoryWorld(this.chapter)
   }
 
-  draw(position: THREE.Vector3, yaw: number, steering: number, dt: number, title: boolean) {
+  reset() {
+    this.trace.reset()
+    this.time = 0
+    this.camera.reset()
+    this.avatar.reset(this.sim.state.riding)
+  }
+
+  draw(position: THREE.Vector3, yaw: number, steering: number, dt: number, title: boolean, alpha = 1) {
     const { camera, avatar, scene, sun, renderer, config } = this
     const { state } = this.sim
     if (!config.reduced) this.time += dt
     camera.update(position, state, dt, title)
-    this.animateCity(this.time, camera.view.position, config.high)
+    if (this.sim.story) this.animateChapter!(this.sim.story, this.time, camera.view.position, config.high)
+    else this.animateCity(this.time, camera.view.position, config.high)
+    this.trace.update(this.sim.story, state, position, dt, config.reduced, alpha)
     this.animateAir(camera.view, this.time)
     avatar.root.position.copy(position)
     avatar.root.rotation.y = yaw
@@ -166,6 +184,7 @@ export class Stage {
   // CPU-side geometry, images and the pose remain available for reupload.
   private readonly releaseResources = () => {
     this.avatar.dispose()
+    this.trace.dispose()
     this.releaseTargets()
     this.scene.environment?.dispose()
     const geometries = new Set<THREE.BufferGeometry>()

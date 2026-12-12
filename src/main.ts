@@ -6,6 +6,7 @@ import { Stage } from './render'
 import { loadSettings } from './settings'
 import { createSimulation, STEP } from './sim'
 import { get, Interface, showError } from './ui'
+import { arenaSolids } from './world/arena'
 import { solids } from './world/layout'
 
 async function start() {
@@ -17,13 +18,16 @@ async function start() {
   }
   const config = loadSettings()
   const clock = new Clock(STEP)
-  const sim = await createSimulation(solids)
-  const { state } = sim
+  const practice = await createSimulation(solids)
+  const chapter = await createSimulation(arenaSolids, 'first-trace')
+  let sim = practice
+  let state = sim.state
   let stage: Stage
   try {
     stage = new Stage(canvas, sim, config)
   } catch (error) {
-    sim.dispose()
+    practice.dispose()
+    chapter.dispose()
     throw error
   }
   const sound = new Sound()
@@ -50,13 +54,26 @@ async function start() {
   configure(false)
   const ui = new Interface(config, configure)
 
+  function select(next: typeof sim) {
+    sim = next
+    sim.paused = true
+    state = sim.state
+    stage.select(sim)
+    reset(true)
+  }
+
+  function begin(next: typeof sim) {
+    select(next)
+    play()
+  }
+
   function play() {
     if (lost || !sim.paused || document.hidden) return
     title = sim.paused = false
     lastDraw = performance.now()
     clock.resume(lastDraw)
     ui.show('playing')
-    ui.update(state)
+    ui.update(state, sim.story, clock)
     input.capture()
     sound.unlock()
     sound.click()
@@ -70,15 +87,23 @@ async function start() {
     input.clear()
     input.release()
     sound.pause()
-    ui.show('paused')
+    if (state.finished) ui.update(state, sim.story, clock)
+    ui.show(state.finished ? 'finished' : 'paused')
   }
 
-  function reset() {
+  function reset(fresh = false) {
+    if (sim.story && !fresh && !sim.paused) clock.advanceTo(performance.now(), step)
     input.clear()
-    sim.reset()
-    clock.reset()
+    if (sim.story && !fresh) {
+      sim.retry()
+      clock.retry()
+    } else {
+      sim.reset()
+      clock.reset()
+    }
     previous.copy(state.position)
-    previousYaw = steering = 0
+    previousYaw = state.yaw
+    steering = 0
     stage.reset()
     sound.reset()
     lastDraw = performance.now()
@@ -86,7 +111,7 @@ async function start() {
       clock.resume(lastDraw)
       sound.click()
     }
-    ui.update(state)
+    ui.update(state, sim.story, clock)
   }
 
   const input = new KeyboardMouse(canvas, {
@@ -95,7 +120,7 @@ async function start() {
     pitch: delta => stage.camera.tilt(delta),
     overflow: () => clock.invalidate('input-overflow'),
     escape: () => {
-      if (!title && !ui.inDialog && !lost) {
+      if (!title && !ui.inDialog && !lost && !state.finished) {
         if (sim.paused) play()
         else pause()
       }
@@ -103,7 +128,15 @@ async function start() {
     pause,
     reset,
   })
-  get('play').onclick = play
+  get('play').onclick = () => title ? begin(chapter) : play()
+  get('practice').onclick = () => begin(practice)
+  get('again').onclick = () => begin(chapter)
+  get('home').onclick = () => {
+    sound.pause()
+    select(practice)
+    title = true
+    ui.show('title')
+  }
   get('restart').onclick = () => { reset(); play() }
 
   function step(activeSeconds: number) {
@@ -113,6 +146,7 @@ async function start() {
     steering = sample.right
     sim.step(sample)
     if (sim.recording.truncated) clock.invalidate('recording-full')
+    if (state.finished) clock.finish()
     if (state.failed) clock.invalidate('failure')
   }
 
@@ -126,6 +160,10 @@ async function start() {
         speed: state.velocity.length(), grounded: state.grounded, integrity: state.integrity,
         lookYaw: state.lookYaw, hash: sim.hash(), recorded: sim.recording.length,
         elapsed: clock.elapsedSeconds, discarded: clock.discardedSeconds,
+        pass: sim.story?.phase, checkpoint: sim.story?.checkpoint, heat: state.heat,
+        echoTick: sim.story?.echoTick, arc: sim.story?.ride.arc, angle: sim.story?.ride.angle,
+        transfers: sim.story?.ride.transfers, purged: sim.story?.purged,
+        elapsedTicks: sim.story?.trace.duration,
         eligible: clock.eligible, invalidReason: clock.invalidReason, lost,
       }),
     })
@@ -137,10 +175,16 @@ async function start() {
     const turn = state.yaw - previousYaw
     const yaw = previousYaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha
     if (!sim.paused) {
-      ui.update(state)
-      sound.update(state, dt)
+      ui.update(state, sim.story, clock)
+      sound.update(state, dt, sim.story)
     }
-    stage.draw(position, yaw, steering, dt, title)
+    stage.draw(position, yaw, steering, dt, title, alpha)
+    if (state.finished && !sim.paused) {
+      sim.paused = true
+      input.clear()
+      input.release()
+      ui.show('finished')
+    }
   }
 
   function frame() {
@@ -174,7 +218,7 @@ async function start() {
       lost = false
       lastDraw = performance.now()
       get('error').hidden = true
-      ui.show(title ? 'title' : 'paused')
+      ui.show(title ? 'title' : state.finished ? 'finished' : 'paused')
     } catch (error) {
       console.error(error)
       showError('Graphics recovery failed. Reload to restart at the Memory Vault.')
@@ -185,7 +229,8 @@ async function start() {
     events.abort()
     input.dispose()
     sound.dispose()
-    sim.dispose()
+    practice.dispose()
+    chapter.dispose()
     stage.dispose()
     Reflect.deleteProperty(window, 'nexusSnapshot')
   }
