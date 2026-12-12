@@ -55,7 +55,7 @@ export class Story {
     }
     if (this.state.overheated && !this.purged && this.lane < 12) return 'Overclock locked · Coast to cool'
     if (this.cooling) return 'Cooling channel · Core venting'
-    if (this.phase === 'boot') return z > 70 ? 'Reach the write gate · W to follow the bus' : 'Stay centered · Enter the write gate'
+    if (this.phase === 'boot') return z > 70 ? 'Reach the write gate · W to accelerate' : 'Stay centered · Enter the write gate'
     if (this.purged) {
       if (!this.ride.attached) return 'Link open · Steer toward a strand'
       if (this.ride.arc < 95 && y > 5) {
@@ -87,10 +87,25 @@ export class Story {
     return 'Write your path · Follow the cyan arrows'
   }
 
-  snapshot(): StorySnapshot {
+  private progress() {
     const { phase, tutorial, checkpoint, retries, failure, lane, echoTick } = this
-    return { phase, tutorial, checkpoint, retries, failure, lane, echoTick,
-      trace: this.trace.snapshot(), ride: this.ride.snapshot() }
+    return { phase, tutorial, checkpoint, retries, failure, lane, echoTick }
+  }
+
+  bookmark() {
+    const progress = this.progress()
+    const ride = this.ride.snapshot()
+    const rewind = this.trace.bookmark()
+    return () => {
+      rewind()
+      Object.assign(this, progress)
+      this.ride.restore(ride)
+      this.cooling = inCoolant(this.state) && this.state.riding
+    }
+  }
+
+  snapshot(): StorySnapshot {
+    return { ...this.progress(), trace: this.trace.snapshot(), ride: this.ride.snapshot() }
   }
 
   restore(data: StorySnapshot, player: PlayerState) {
@@ -176,7 +191,7 @@ export class Story {
       this.checkpoint++
     }
     if (this.lane === 13 && z <= 0) {
-      if (this.checkpoint !== 10 || !s.grounded || !this.trace.freeze() || !this.ride.attach(s)) {
+      if (this.checkpoint !== 10 || !s.grounded || !this.trace.freeze() || !this.ride.attach(s, 0, physics.clear)) {
         this.fail('Link missed · Align with the start of your trace')
         return
       }
@@ -192,7 +207,10 @@ export class Story {
     this.echoTick++
     if (this.echoTick >= TICK_RATE * 1.5) this.phase = 'survive'
     const angle = ride.angle
-    if (ride.attached) ride.step(s, input)
+    if (ride.attached && !ride.step(s, input, input.rotate, physics.clear)) {
+      this.fail('Data corruption · Rail obstructed')
+      return
+    }
     if (!ride.attached) {
       this.previous.copy(s.position)
       // Keep the tangent impulse. Lateral correction is limited to 7 m/s².
@@ -216,6 +234,7 @@ export class Story {
     const s = this.state
     const action = Object.assign(this.input, input)
     action.rotate = input.rotate ?? 0
+    action.steeringAssist = input.steeringAssist ?? true
     action.manualLook = !!input.manualLook
     action.interact = input.interact && this.tutorial === 'mount' && s.position.z <= 300
     if (s.overheated) action.sprint = false

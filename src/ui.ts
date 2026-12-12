@@ -19,7 +19,7 @@ function visible(node: HTMLElement, show: boolean) {
 const names = {
   master: 'Master volume', music: 'Music', effects: 'Effects', fov: 'Field of view',
   shake: 'Camera shake', sensitivity: 'Sensitivity', resolution: 'Pixel ratio cap %',
-  reduced: 'Reduced motion', high: 'Bloom and shadows',
+  reduced: 'Reduced motion', high: 'Bloom and shadows', steeringAssist: 'Steering assistance',
 }
 
 function setup(settings: Settings, apply: (graphics: boolean) => void) {
@@ -28,7 +28,7 @@ function setup(settings: Settings, apply: (graphics: boolean) => void) {
     const input = document.createElement('input')
     input.setAttribute('aria-label', names[id])
     label.append(names[id], input)
-    if (id === 'reduced' || id === 'high') {
+    if (id === 'reduced' || id === 'high' || id === 'steeringAssist') {
       input.type = 'checkbox'
       input.checked = settings[id]
       input.onchange = () => {

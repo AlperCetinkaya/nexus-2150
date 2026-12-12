@@ -143,6 +143,7 @@ async function start() {
     previous.copy(state.position)
     previousYaw = state.yaw
     const sample = input.sample(state.lookYaw, clock.deadlineMs(activeSeconds))
+    sample.steeringAssist = config.steeringAssist
     steering = sample.right
     sim.step(sample)
     if (sim.recording.truncated) clock.invalidate('recording-full')

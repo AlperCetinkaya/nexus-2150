@@ -59,8 +59,10 @@ export class InputRecording {
     this.axes[i * 4 + 1] = input.right
     this.axes[i * 4 + 2] = input.cameraYaw
     this.axes[i * 4 + 3] = input.rotate ?? 0
+    // Store the opt-out so older input rows retain their assisted behavior.
     this.keys[i] = Number(input.sprint) | Number(input.jump) << 1 |
-      Number(input.interact) << 2 | Number(!!input.manualLook) << 3
+      Number(input.interact) << 2 | Number(!!input.manualLook) << 3 |
+      Number(input.steeringAssist === false) << 4
     this.hashes[i] = hash
   }
 
@@ -77,6 +79,7 @@ export class InputRecording {
       jump: Boolean(this.keys[i] & 2),
       interact: Boolean(this.keys[i] & 4),
       manualLook: Boolean(this.keys[i] & 8),
+      steeringAssist: !(this.keys[i] & 16),
     }
     return { tick, input, hash: this.hashes[i] }
   }

@@ -25,7 +25,8 @@ async function load(page: Page) {
   page.on('requestfailed', req => errors.push(req.url()))
   await page.addInitScript(() => {
     // Use the same persisted graphics preferences as the Settings panel.
-    localStorage.setItem('nexus-2150.settings.v1', JSON.stringify({ resolution: 50, high: false }))
+    const key = 'nexus-2150.settings.v1'
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ resolution: 50, high: false }))
   })
   await page.goto('./?diagnostics')
   await expect(page.locator('#play')).toBeVisible()
@@ -122,6 +123,13 @@ test('controls, compact layout, persisted settings and real focus loss', async (
   await expect(page.locator('dialog')).toContainText('Accelerate')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Settings' }).click()
+  const assist = page.getByLabel('Steering assistance')
+  await expect(assist).toBeChecked()
+  await assist.uncheck()
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(assist).not.toBeChecked()
+  await assist.check()
   await page.getByLabel('Sensitivity').press('Home')
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nexus-2150.settings.v1')!).sensitivity)).toBe(10)
   await page.getByRole('button', { name: 'Back' }).click()

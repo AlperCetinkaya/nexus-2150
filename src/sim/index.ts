@@ -23,8 +23,8 @@ export class Simulation {
   paused = false
 
   story?: Story
-  private checkpoint?: SimulationSnapshot
-  private gate?: SimulationSnapshot
+  private checkpoint?: () => void
+  private gate?: () => void
 
   constructor(private readonly physics: Physics, private readonly levelId: string, private readonly revision: string) {
     if (levelId === 'first-trace') {
@@ -39,7 +39,8 @@ export class Simulation {
     const s = this.state
     if (this.paused || s.failed || s.finished) return
     // Fixtures and future checkpoint loaders can initialize a non-default spawn.
-    if (!this.recording.length) this.recording.reset(this.snapshot(), this.hash())
+    if (!this.recording.length && (!this.story?.retries || this.recording.metadata.initialHash !== this.hash()))
+      this.recording.reset(this.snapshot(), this.hash())
     s.tick++
     s.impact = Math.max(0, s.impact - STEP * 4)
     s.landing = Math.max(0, s.landing - STEP * 4)
@@ -47,7 +48,13 @@ export class Simulation {
       const before = this.story.checkpoint
       this.story.step(input, this.motor, this.physics)
       if (!s.failed && this.story.checkpoint !== before) {
-        this.checkpoint = this.snapshot()
+        const pose = capture(this.levelId, s, this.motor.memory, this.revision)
+        const rewind = this.story.bookmark()
+        this.checkpoint = () => {
+          restoreSnapshot(pose, this.levelId, s, this.motor.memory, this.revision)
+          rewind()
+          this.physics.setPurged(this.story!.purged)
+        }
         if (this.story.checkpoint === 4) this.gate = this.checkpoint
       }
     } else {
@@ -93,11 +100,9 @@ export class Simulation {
   retry() {
     if (!this.story) return this.reset()
     const retries = this.story.retries + 1
-    const gate = this.gate
-    const checkpoint = this.story.trace.full && !this.story.purged ? gate : this.checkpoint
-    this.restore(checkpoint ?? this.spawn)
-    this.checkpoint = checkpoint
-    this.gate = gate
+    if (this.story.trace.full && !this.story.purged) this.checkpoint = this.gate
+    if (this.checkpoint) this.checkpoint()
+    else this.reset()
     this.story.retries = retries
     this.recording.reset(this.snapshot(), this.hash())
   }

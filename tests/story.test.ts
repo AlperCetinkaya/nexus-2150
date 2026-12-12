@@ -195,3 +195,27 @@ it('locks overclock at capacity, recovers in coolant and holds still when the ra
   expect(sim.story!.ride.arc).toBe(arc)
   expect(sim.state.finished).toBe(false)
 }, 20000)
+
+it('retries a partial CREATE trace twice and replays the new branch through Escape', async () => {
+  const sim = await game()
+  boot(sim)
+  const story = sim.story!
+  while (story.checkpoint < 5 && sim.state.tick < 12000 && !sim.state.failed)
+    sim.step({ ...cruise, cameraYaw: sim.state.lookYaw })
+  expect(story.checkpoint).toBe(5)
+  const saved = story.trace.snapshot(), count = story.trace.count
+  for (const right of [1, -1]) {
+    for (let i = 0; i < 50; i++) sim.step({ ...cruise, cameraYaw: sim.state.lookYaw, right })
+    expect(story.trace.count).toBeGreaterThan(count)
+    sim.retry()
+    expect(sim.story!.trace.snapshot()).toEqual(saved)
+    expect(sim.recording.length).toBe(0)
+  }
+  create(sim)
+  escape(sim)
+  expect(sim.state.finished).toBe(true)
+  expect(sim.recording.metadata.initialState.story!.trace).toEqual(saved)
+  const copy = await game()
+  expect(copy.verifyReplay(sim.recording)).toEqual({ ok: true, tick: sim.state.tick })
+  expect(copy.hash()).toBe(sim.hash())
+}, 30000)

@@ -26,6 +26,9 @@ export function steer(s: PlayerState, lane: number, controls: Input) {
     const next = route[lane + 1]
     if (next?.radius) heading += Math.max(0, speed * 0.22 - remaining) / next.radius
   }
+  const nextLane = remaining <= 0 && lane + 1 < route.length ? lane + 1 : lane
+  if (controls.steeringAssist === false) return nextLane
+
   // A shallow bank into the magnetic wall keeps enough longitudinal speed
   // to ride it. The launch strip similarly accepts a deliberate right carve.
   const wall = lane === 1 && z < -100 && z > -159 && controls.right < 0
@@ -38,7 +41,7 @@ export function steer(s: PlayerState, lane: number, controls: Input) {
     const diff = Math.atan2(Math.sin(desired - s.yaw), Math.cos(desired - s.yaw))
     controls.right = -clamp(diff * 7.5 / (3.3 - Math.min(1, speed / 24) * 1.55), -1, 1)
   }
-  return remaining <= 0 && lane + 1 < route.length ? lane + 1 : lane
+  return nextLane
 }
 
 /** The violet wall has a magnetic surface. The first impact is resolved by

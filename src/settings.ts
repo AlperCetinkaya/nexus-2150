@@ -9,7 +9,7 @@ export const ranges = {
   resolution: [50, 200, 5, 125],
 }
 export type Slider = keyof typeof ranges
-export type Settings = Record<Slider, number> & { reduced: boolean, high: boolean }
+export type Settings = Record<Slider, number> & { reduced: boolean, high: boolean, steeringAssist: boolean }
 
 export function parseSettings(raw: string | null, reduced = false): Settings {
   let saved: Partial<Settings> = {}
@@ -17,6 +17,7 @@ export function parseSettings(raw: string | null, reduced = false): Settings {
   const result = {
     reduced: typeof saved.reduced === 'boolean' ? saved.reduced : reduced,
     high: typeof saved.high === 'boolean' ? saved.high : true,
+    steeringAssist: saved.steeringAssist !== false,
   } as Settings
   for (const id of Object.keys(ranges) as Slider[]) {
     const [min, max, , initial] = ranges[id]

@@ -9,6 +9,8 @@ export interface Input {
   right: number
   /** Q and E orbit the active strand, independent of steering. */
   rotate?: number
+  /** Story deck guidance. Omitted inputs use the default assisted steering. */
+  steeringAssist?: boolean
   /** Absolute movement basis sampled for this tick, in radians. */
   cameraYaw: number
   manualLook?: boolean

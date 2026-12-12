@@ -2,7 +2,7 @@ import { movementPhase, TICK_RATE, type MotorState, type PlayerState } from './p
 import type { Solid } from '../world/layout'
 import type { StorySnapshot } from './story'
 
-export const SIMULATION_VERSION = 2
+export const SIMULATION_VERSION = 3
 // Bump when authored progression or triggers change without altering collision.
 const LEVEL_REVISION = 2
 

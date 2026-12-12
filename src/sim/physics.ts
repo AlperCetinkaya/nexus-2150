@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d/rapier.js'
 import { Euler, Quaternion, Vector3 } from 'three'
 import type { Solid } from '../world/layout'
+import { RADIUS as ORBIT_RADIUS } from './trajectory'
 import { STEP, type PlayerState } from './player'
 
 const IDENTITY = new Quaternion()
@@ -8,12 +9,14 @@ const RADIUS = 0.34
 const HALF_HEIGHT = 0.9
 const SKIN = 0.008
 const WALKABLE = Math.cos(Math.PI / 4)
+const UP = new Vector3(0, 1, 0)
 const DOWN = new Vector3(0, -1, 0)
 
 /** Static broad phase with a swept kinematic capsule. The motor owns velocity. */
 export class Physics {
   private readonly world = new RAPIER.World({ x: 0, y: 0, z: 0 })
   private readonly body = new RAPIER.Capsule(HALF_HEIGHT - RADIUS, RADIUS)
+  private readonly railBody = new RAPIER.Capsule(HALF_HEIGHT - RADIUS, RADIUS)
   private readonly probe = new RAPIER.Ray(new Vector3(), DOWN)
   private readonly camera = new RAPIER.Ball(0.24)
   private readonly center = new Vector3()
@@ -44,9 +47,31 @@ export class Physics {
     this.removed = removed
   }
 
-  readonly clear = (from: Vector3, to: Vector3) => {
-    this.sweep.subVectors(to, from)
-    return !this.world.castShape(from, IDENTITY, this.sweep, this.body, 0, 1, true)
+  // The gate tests clearance immediately before removing its supporting deck.
+  private readonly persistent = (c: RAPIER.Collider) => !this.surfaces.includes(c)
+
+  /** Sweep the rider, not the board's contact point. Rapier translates a
+   * fixed orientation, so enclose the rotation about the mid-pose as well.
+   * The padding bounds the rotating capsule axis and orbit chord sagitta. */
+  readonly clear = (from: Vector3, to: Vector3, fromUp = UP, toUp = UP) => {
+    const height = HALF_HEIGHT + SKIN
+    this.center.copy(from).addScaledVector(fromUp, height)
+    this.sweep.copy(to).addScaledVector(toUp, height).sub(this.center)
+    const axis = this.face.addVectors(fromUp, toUp)
+    const cosHalf = Math.min(1, axis.length() * 0.5)
+    if (cosHalf < 1e-8) axis.copy(fromUp)
+    else axis.multiplyScalar(0.5 / cosHalf)
+    this.orientation.setFromUnitVectors(UP, axis)
+    const padding = (HALF_HEIGHT - RADIUS) * Math.sqrt(2 * (1 - cosHalf)) +
+      (height + ORBIT_RADIUS) * (1 - cosHalf)
+    const filter = this.removed ? undefined : this.persistent
+    this.railBody.radius = RADIUS + padding
+    // A stationary cast can miss an initial overlap. Test it directly.
+    if (this.sweep.lengthSq() < 1e-12)
+      return !this.world.intersectionWithShape(this.center, this.orientation, this.railBody,
+        undefined, undefined, undefined, undefined, filter)
+    return !this.world.castShape(this.center, this.orientation, this.sweep, this.railBody,
+      0, 1, true, undefined, undefined, undefined, undefined, filter)
   }
 
   cameraDistance(origin: Vector3, direction: Vector3, max: number) {
