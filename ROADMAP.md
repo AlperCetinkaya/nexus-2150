@@ -5,4 +5,4 @@
 - M4 Art/audio: articulated avatar, detailed computer architecture, effects, readable HUD, original audio.
 - M5 Release: settings, accessibility, gamepad/touch, performance, regression tests, Pages deployment and verified URL.
 Each milestone requires actual test results, known issues and meaningful commits. Do not advance on broken acceptance criteria. Cinematic replay and additional regions are optional post-release.
-Status: planning only; no gameplay implemented.
+Status: M1 implemented for review. See MILESTONE_1.md for verification limits. M2 awaits owner approval.
