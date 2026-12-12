@@ -1,4 +1,4 @@
-import RAPIER from '@dimforge/rapier3d-compat'
+import RAPIER from '@dimforge/rapier3d/rapier.js'
 import { Euler, Quaternion, Vector3 } from 'three'
 import type { Solid } from '../world/layout'
 import { STEP, type PlayerState } from './player'
@@ -9,12 +9,6 @@ const HALF_HEIGHT = 0.9
 const SKIN = 0.008
 const WALKABLE = Math.cos(Math.PI / 4)
 const DOWN = new Vector3(0, -1, 0)
-
-let initialized: Promise<void> | undefined
-export async function createPhysics(solids: readonly Solid[]) {
-  await (initialized ??= RAPIER.init())
-  return new Physics(solids)
-}
 
 /** Static broad phase with a swept kinematic capsule. The motor owns velocity. */
 export class Physics {

@@ -1,6 +1,6 @@
 import type { Vector3 } from 'three'
 import type { Solid } from '../world/layout'
-import { createPhysics, type Physics } from './physics'
+import type { Physics } from './physics'
 import { type Input, Motor, PlayerState, STEP } from './player'
 import { InputRecording } from './recording'
 import { capture, hashState, restoreSnapshot, type SimulationSnapshot } from './snapshot'
@@ -9,7 +9,9 @@ export { type Input, PlayerState, STEP, TICK_RATE } from './player'
 export { SIMULATION_VERSION, type SimulationSnapshot } from './snapshot'
 
 export async function createSimulation(solids: readonly Solid[], levelId = 'memory-vault') {
-  return new Simulation(await createPhysics(solids), levelId)
+  // Loading the wasm-backed module here keeps bootstrap errors recoverable.
+  const { Physics } = await import('./physics')
+  return new Simulation(new Physics(solids), levelId)
 }
 
 export class Simulation {

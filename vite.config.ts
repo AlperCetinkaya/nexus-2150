@@ -1,9 +1,11 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   base: '/nexus-2150/',
+  // Keep Rapier's WASM bindings in one module graph in dev and Vitest.
+  test: { server: { deps: { inline: ['@dimforge/rapier3d'] } } },
+  optimizeDeps: { exclude: ['@dimforge/rapier3d'] },
   build: {
-    // Rapier's compatibility distribution embeds the WASM payload in JS.
     // Keep engine downloads independently cacheable across game updates.
     rolldownOptions: {
       output: {
