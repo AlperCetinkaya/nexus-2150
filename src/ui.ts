@@ -61,6 +61,8 @@ export class Interface {
   private failure = get('failure')
   private readout = get('readout')
   private objective = get('objective')
+  private lastIntegrity = -1
+  private lastBoost?: boolean
 
   constructor(settings: Settings, apply: (graphics: boolean) => void) {
     setup(settings, apply)
@@ -93,19 +95,26 @@ export class Interface {
   update(s: PlayerState) {
     const speed = Math.round(Math.hypot(s.velocity.x, s.velocity.z) * 3.6)
     text(this.speed, String(speed))
-    text(this.health, s.integrity + '%')
-    this.health.setAttribute('aria-label', 'Integrity ' + s.integrity + '%')
-    this.bar.style.width = s.integrity + '%'
-    this.bar.style.background = s.integrity < 40 ? '#ff405c' : ''
+    if (s.integrity !== this.lastIntegrity) {
+      this.lastIntegrity = s.integrity
+      const percent = s.integrity + '%'
+      text(this.health, percent)
+      this.health.setAttribute('aria-label', 'Integrity ' + percent)
+      this.bar.style.width = percent
+      this.bar.style.background = s.integrity < 40 ? '#ff405c' : ''
+    }
     text(this.mount, s.riding ? 'Dismount' : 'Mount')
     text(this.sprint, s.riding ? 'Boost' : 'Sprint')
     const mode = s.riding ? (s.boosting ? 'Boost' : 'Data Surfer') : 'On foot'
     text(this.mode, s.grounded ? mode : mode + ' / Air')
-    this.readout.style.setProperty('--signal', s.boosting ? '#ffb347' : 'var(--trace)')
+    if (this.lastBoost !== s.boosting) {
+      this.lastBoost = s.boosting
+      this.readout.style.setProperty('--signal', s.boosting ? '#ffb347' : 'var(--trace)')
+    }
     const { x, z } = s.position
     text(this.objective, x > 53 && z > -101 && z < -63 ? 'Boost or use right bypass' :
       s.tick < 600 ? 'WASD to move · Mouse to look' : 'Follow the cyan circuit')
-    this.failure.hidden = !s.failed
+    if (this.failure.hidden === s.failed) this.failure.hidden = !s.failed
   }
 }
 

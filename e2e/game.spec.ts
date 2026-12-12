@@ -5,6 +5,8 @@ declare global {
     readonly nexusSnapshot: {
       tick: number, position: number[], phase: string, speed: number, paused: boolean,
       camera: number, yaw: number, grounded: boolean, integrity: number,
+      recorded: number, hash: number, lookYaw: number, lost: boolean, elapsed: number,
+      discarded: number, eligible: boolean, invalidReason: string | null,
     }
   }
 }
@@ -134,4 +136,69 @@ test('controls, compact layout, persisted settings and real focus loss', async (
   await expect(page.locator('#pause')).toBeVisible()
   await other.close()
   expect(errors).toEqual([])
+})
+
+test('losing mouse capture and WebGL suspends play until explicit resume', async ({ page }, info) => {
+  await page.setViewportSize({ width: 720, height: 405 })
+  const errors = await load(page)
+  const snapshot = () => page.evaluate(() => window.nexusSnapshot)
+  await page.getByRole('button', { name: 'Start' }).click()
+  await page.waitForFunction(() => document.pointerLockElement?.id === 'game', null, { timeout: 15000 })
+  await page.keyboard.down('w')
+  await page.waitForFunction(() => window.nexusSnapshot.speed > 1)
+  await page.evaluate(() => document.exitPointerLock())
+  await expect(page.locator('#pause')).toBeVisible()
+  const paused = await snapshot()
+  expect(paused.eligible).toBe(false)
+  await page.keyboard.up('w')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByLabel('Bloom and shadows').check()
+  await page.getByRole('button', { name: 'Back' }).click()
+  expect(await snapshot()).toEqual(paused)
+  await page.getByRole('button', { name: 'Resume' }).click()
+  await page.waitForFunction(() => window.nexusSnapshot.speed === 0)
+  await page.keyboard.press('f')
+  await expect(page.locator('#mode')).toHaveText('Data Surfer')
+
+  // Exercise the actual WebGL context and Three.js restore path.
+  const extension = await page.evaluateHandle(() =>
+    document.querySelector('canvas')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!)
+  await extension.evaluate(ext => ext.loseContext())
+  await expect(page.locator('#error')).toBeVisible()
+  const lost = await snapshot()
+  expect(lost.lost && lost.paused).toBe(true)
+  await page.setViewportSize({ width: 800, height: 450 })
+  await page.keyboard.press('Escape')
+  expect((await snapshot()).tick).toBe(lost.tick)
+  await extension.evaluate(ext => ext.restoreContext())
+  await expect(page.locator('#error')).toBeHidden()
+  await expect(page.locator('#pause')).toBeVisible()
+  expect(await snapshot()).toMatchObject({
+    paused: true, lost: false, tick: lost.tick, recorded: lost.tick,
+    hash: lost.hash, elapsed: lost.elapsed, discarded: lost.discarded,
+  })
+  await page.getByRole('button', { name: 'Resume' }).click()
+  await page.waitForFunction(t => window.nexusSnapshot.tick > t, lost.tick)
+  await expect(page.locator('#mode')).toHaveText('Data Surfer')
+  await page.screenshot({ path: info.outputPath('restored.png') })
+
+  await page.keyboard.down('w')
+  await page.waitForFunction(() => window.nexusSnapshot.speed > 1)
+  await page.keyboard.press('r')
+  await page.keyboard.press('r')
+  await page.waitForFunction(() => window.nexusSnapshot.tick > 20)
+  expect(await snapshot()).toMatchObject({ phase: 'foot', speed: 0, lookYaw: 0, camera: 0, integrity: 100 })
+  await page.keyboard.up('w')
+  expect(errors).toEqual([])
+})
+
+test('a missing physics binary offers recovery before the menu enables play', async ({ page }) => {
+  const uncaught: string[] = []
+  page.on('pageerror', error => uncaught.push(error.message))
+  await page.route('**/*.wasm', route => route.fulfill({ status: 404, body: 'Unavailable' }))
+  await page.goto('./')
+  await expect(page.locator('#error')).toBeVisible()
+  await expect(page.locator('#reload')).toBeEnabled()
+  await expect(page.locator('#play')).toBeHidden()
+  expect(uncaught).toEqual([])
 })
