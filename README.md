@@ -41,6 +41,8 @@ npm run test:e2e
 npm run preview
 ```
 
+Run `node scripts/measure-startup.mjs` after building for three fresh Chromium launches through an ephemeral loopback server with gzip compression. The script reports browser resource sizes and time to enable the title menu. For simulation diagnostics, append `?diagnostics` to the game URL and read `window.nexusSnapshot` in DevTools.
+
 The build type-checks before generating `dist/`. Playwright serves the built game on loopback port 4180. Use `npx playwright install --with-deps --no-shell chromium` on a fresh Linux runner, or set `CHROMIUM_PATH` to a compatible installed Chromium executable. Preview normally serves <http://localhost:4173/nexus-2150/>. Run through HTTP so modules and assets resolve correctly.
 
 ## GitHub Pages

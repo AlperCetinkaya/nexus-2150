@@ -9,6 +9,6 @@ All music, interface cues, footsteps, movement and machinery sounds use runtime 
 | [Orbitron](https://github.com/theleagueof/orbitron) via Fontsource | Display type, Latin 700 | [SIL OFL 1.1](public/notices/orbitron.txt) |
 | [Space Grotesk](https://github.com/floriankarsten/space-grotesk) via Fontsource | Text, Latin 500 and 700 | [SIL OFL 1.1](public/notices/space-grotesk.txt) |
 | [Three.js](https://github.com/mrdoob/three.js) | Rendering and geometry | [MIT](public/notices/three.txt) |
-| [Rapier JS](https://github.com/dimforge/rapier.js) | Collision queries, compatibility WASM package | [Apache 2.0](public/notices/rapier.txt) |
+| [Rapier JS](https://github.com/dimforge/rapier.js) | Collision queries, standard JS and separate WASM binary | [Apache 2.0](public/notices/rapier.txt) |
 
 Keep the third-party notices in the static distribution. Vite copies them from `public/notices/`. Exact package versions are in the lockfile. These licenses cover the dependencies only.
