@@ -1,10 +1,12 @@
 # Development handoff
 
-## Current gate
-M1/M1.1 merged. Owner manually confirmed walking, running and hoverboard traversal on deployed game. Real hardware FPS, audio and camera comfort remain unmeasured. M2 approved; implementation not started. M3 not authorized.
+## Gate
+M2.1 on PR #2, `feat/the-first-trace`, based on M2 `fe0e493`. Preserve Practice. No merge, deployment or M3 without owner approval.
 
-## Active task
-Read MILESTONE_2_SPEC.md and MASTER_PROMPT.md once. Implement M2 incrementally, preserving M1.1. Suggested sequence: trajectory geometry; magnetic physics; purge and Memory Echo; narrative/tutorial and HUD/heat; integration and acceptance tests. Sequence is guidance, not separate release gates.
+## Completed
+- Fixed short-loop arc loss, capture precision and unchecked rail/orbit collisions. The steering preference defaults on, persists locally and is recorded per tick. Simulation v3 rejects older replays.
+- Rewind uses trace bookmarks with detached public snapshots. Measured Purge retry plus first tick fell from 14.8 to 0.3 ms median. Warm physics creation took 1.1 ms for Practice and 1.4 ms for Story. Kept both eager. See [measurements](MILESTONE_2.md).
+- Clean install, strict TypeScript, 107 tests across 18 files and production build passed. Regression runs include both finishes, Echo synchronization and replay after repeated retries. All five production Chromium tests passed, including settings persistence, tab blur and the inverted shortcut to Escape at tick 11,150.
 
-## Handoff format
-Keep this file concise and current: completed work, relevant files, decisions, actual test evidence, blockers and next action. Do not duplicate specifications or full logs. Replace stale progress rather than accumulating a transcript. See MILESTONE_1.md and KNOWN_ISSUES.md for prior evidence and limitations.
+## Next
+Owner playtest on Apple Silicon Safari and Windows Chromium. Compare assisted and manual cornering, inverted transfers and retries. Check camera comfort, audio and sustained GPU frame times.

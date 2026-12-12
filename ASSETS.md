@@ -1,6 +1,6 @@
 # Asset provenance
 
-The NEXUS mark, title lettering, interface icons, TRACE-07 mesh and rig, Data Surfer, track, processor, towers, generated labels, traffic, lighting and shaders were created for this project. See `index.html`, `public/mark.svg`, `src/avatar/`, `src/world/`, `src/render.ts` and `src/bloom.ts`. Canvas textures use browser system fonts for industrial stencils. No system font files are redistributed.
+The NEXUS mark, title lettering, interface icons, TRACE-07 mesh and rig, Data Surfer, track, processor, towers, generated labels, traffic, lighting and shaders were created for this project. See `index.html`, `public/mark.svg`, `src/avatar/`, `src/world/`, `src/render.ts` `src/bloom.ts` and `src/traceVisual.ts`. The ARCHITECT aperture, scanning fields, gate, strand geometry and Memory Echo effects are original procedural work. The Echo reuses the project’s own rig. Canvas textures use browser system fonts for industrial stencils. No system font files are redistributed.
 
 All music, interface cues, footsteps, movement and machinery sounds use runtime Web Audio oscillators, filters and generated noise in `src/audio.ts`. No recordings, commercial models, image packs or remote assets are used.
 

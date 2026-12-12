@@ -1,4 +1,7 @@
 import type { PlayerState } from './sim'
+import type { Story } from './sim/story'
+
+type Events = Pick<Story, 'phase' | 'purged' | 'cooling' | 'checkpoint'>
 
 function gain(bus: AudioNode, level: number) {
   const node = bus.context.createGain()
@@ -46,9 +49,13 @@ function createMixer(ctx: AudioContext) {
   limiter.threshold.value = -8
   limiter.knee.value = 6
   limiter.connect(ctx.destination)
-  const master = gain(limiter, 0)
+  const master = ctx.createGain()
+  master.gain.value = 0
   const music = gain(master, 0)
   const effects = gain(master, 0)
+  // Keep purge automation separate from the player's volume preferences.
+  const signal = gain(limiter, 1)
+  master.connect(signal)
 
   // Machinery and slow beats between the slightly detuned fifths of a D pedal.
   drone(effects, 73.42, 0.048)
@@ -76,13 +83,27 @@ function createMixer(ctx: AudioContext) {
   hiss.start()
   const left = pan(effects, -0.21)
   const right = pan(effects, 0.21)
-  return { ctx, master, music, effects, motor, engine, coil, wind, intake, left, right }
+  return { ctx, master, music, effects, signal, motor, engine, coil, wind, intake, left, right, hiss }
+}
+
+// Share the wind noise buffer. Practice never needs to construct this graph.
+function createRail(mix: ReturnType<typeof createMixer>) {
+  const contact = gain(mix.effects, 0)
+  const hum = drone(contact, 110, 0.105)
+  const grind = mix.ctx.createBiquadFilter()
+  grind.type = 'bandpass'
+  grind.Q.value = 3.5
+  mix.hiss.connect(grind).connect(gain(contact, 0.28))
+  return { contact, hum, grind }
 }
 
 const motif = [293.66, 440, 587.33, 659.26, 523.25, 440, 392, 329.63]
+const boot = [220, 440, 659.26]
+const escape = [293.66, 440, 587.33, 739.99, 880, 1174.66]
 
 export class Sound {
   private mixer?: ReturnType<typeof createMixer>
+  private rail?: ReturnType<typeof createRail>
   private readonly cues = new Set<OscillatorNode>()
   private master = 0.65
   private music = 0.55
@@ -98,6 +119,13 @@ export class Sound {
   private landing = 0
   private stride = 0
   private left = false
+  private checkpoint = -1
+  private purged = false
+  private linked = false
+  private cooling = false
+  private hot = false
+  private finished = false
+  private nextSpark = 0
 
   unlock() {
     if (typeof AudioContext === 'undefined') return
@@ -141,8 +169,10 @@ export class Sound {
 
   /** Clear run-specific sounds without restarting the music or resuming a paused context. */
   reset() {
-    this.tick = -1
+    this.tick = this.checkpoint = -1
     this.failed = this.riding = this.boosting = this.left = false
+    this.purged = this.linked = this.cooling = this.hot = this.finished = false
+    this.nextSpark = 0
     this.nextMix = this.impact = this.landing = this.stride = 0
     const mix = this.mixer
     if (!mix) return
@@ -153,6 +183,9 @@ export class Sound {
       osc.stop(now)
     }
     this.cues.clear()
+    mix.signal.gain.cancelScheduledValues(now)
+    mix.signal.gain.setValueAtTime(1, now)
+    this.rail?.contact.gain.setValueAtTime(0, now)
     mix.motor.gain.setValueAtTime(0, now)
     mix.engine.setValueAtTime(78, now)
     mix.coil.setValueAtTime(159, now)
@@ -166,13 +199,75 @@ export class Sound {
     this.effect(this.mixer.effects, 1320, 1320, 0.06, 0.12, 0.035)
   }
 
-  update(state: PlayerState, dt: number) {
+  private storySounds(mix: ReturnType<typeof createMixer>, state: PlayerState, story: Events, speed: number) {
+    const fx = mix.effects
+    const now = mix.ctx.currentTime
+    const linked = state.rail !== 'free' && !state.failed && !state.finished
+    const purge = story.purged && !this.purged
+    if ((story.phase === 'boot' && this.tick < 0) || (state.finished && !this.finished)) {
+      const notes = state.finished ? escape : boot
+      for (const [i, hz] of notes.entries())
+        this.effect(fx, hz, hz, 0.135, state.finished ? 1.55 : 0.65, i * 0.105)
+    } else if (purge) {
+      // A short interruption in the whole mix, timed on the audio clock.
+      const level = mix.signal.gain
+      level.setValueAtTime(1, now)
+      level.exponentialRampToValueAtTime(0.02, now + 0.055)
+      level.setValueAtTime(0.02, now + 0.21)
+      level.exponentialRampToValueAtTime(1, now + 0.25)
+      this.effect(fx, 1175, 55, 0.18, 0.11, 0, 'triangle')
+      this.effect(fx, 128, 36, 0.28, 0.89, 0.24)
+    } else if (this.checkpoint >= 0 && story.checkpoint > this.checkpoint && !state.failed) {
+      this.effect(mix.left, 587, 587, 0.11, 0.34)
+      this.effect(mix.right, 880, 880, 0.095, 0.42, 0.075)
+    }
+
+    if (!state.failed && !state.finished) {
+      if (linked && !this.linked) {
+        const delay = purge ? 0.245 : 0
+        this.effect(fx, 82, 330, 0.23, 0.28, delay, 'triangle')
+        this.effect(fx, 1760, 880, 0.11, 0.32, delay + 0.025)
+        this.nextSpark = now + delay + 0.12
+      } else if (this.linked && !linked) {
+        this.effect(fx, 660, 123, 0.16, 0.22, 0, 'triangle')
+      }
+      if (story.cooling && !this.cooling) this.effect(fx, 1175, 294, 0.105, 0.6)
+      if (state.overheated && !this.hot) {
+        this.effect(fx, 392, 392, 0.09, 0.19, 0, 'square')
+        this.effect(fx, 294, 294, 0.09, 0.24, 0.19, 'square')
+      }
+    }
+
+    if (linked) {
+      const rail = this.rail ??= createRail(mix)
+      const rotation = state.rail === 'rotating'
+      if (!this.linked || now >= this.nextMix) {
+        const drive = Math.min(speed / 32, 1)
+        rail.contact.gain.setTargetAtTime(0.32 + drive * 0.56, now, 0.03)
+        rail.hum.setTargetAtTime(110 + 110 * drive, now, 0.055)
+        rail.grind.frequency.setTargetAtTime(920 + 1700 * drive + (rotation ? 950 : 0), now, 0.055)
+      }
+      if (now >= this.nextSpark && speed > 12 && (rotation || state.boosting)) {
+        this.effect(fx, 3200, 1050, 0.036, 0.036, 0, 'triangle')
+        this.nextSpark = now + 0.115
+      }
+    } else if (this.linked) this.rail?.contact.gain.setTargetAtTime(0, now, 0.015)
+    this.linked = linked
+    this.purged = story.purged
+    this.hot = state.overheated
+    this.cooling = story.cooling
+    this.checkpoint = story.checkpoint
+  }
+
+  update(state: PlayerState, dt: number, story?: Events) {
     const mix = this.mixer
     if (!mix) return
     const now = mix.ctx.currentTime
     if (state.tick < this.tick) this.reset()
     const fx = mix.effects
-    const speed = Math.hypot(state.velocity.x, state.velocity.z)
+    const speed = state.rail !== 'free' ? state.velocity.length() : Math.hypot(state.velocity.x, state.velocity.z)
+    const silent = state.failed || state.finished
+    if (story) this.storySounds(mix, state, story, speed)
 
     if (now >= this.nextNote) {
       const hz = motif[this.note]!
@@ -183,11 +278,11 @@ export class Sound {
     }
 
     // Throttle continuous automation independently from tick-level event detection.
-    if (now >= this.nextMix) {
+    if (now >= this.nextMix || (silent && !this.failed && !this.finished)) {
       const drive = Math.min(speed / 32, 1)
       const pitch = 78 + drive * 118 + (state.boosting ? 28 : 0)
-      const air = state.failed ? 0 : Math.min(1, Math.hypot(speed, state.velocity.y) / 32)
-      mix.motor.gain.setTargetAtTime(state.riding && !state.failed ? 0.55 + drive * 0.45 : 0, now, 0.05)
+      const air = silent ? 0 : Math.min(1, state.velocity.length() / 32)
+      mix.motor.gain.setTargetAtTime(state.riding && !silent ? 0.55 + drive * 0.45 : 0, now, 0.05)
       mix.engine.setTargetAtTime(pitch, now, 0.045)
       mix.coil.setTargetAtTime(pitch * 2 + 3 + drive * 5, now, 0.06)
       mix.wind.gain.setTargetAtTime(0.025 + air * 0.48, now, 0.085)
@@ -198,7 +293,7 @@ export class Sound {
     if (state.failed && !this.failed) {
       this.effect(fx, 440, 48, 0.23, 0.65, 0, 'triangle')
       this.effect(fx, 146, 38, 0.22, 0.82, 0.06)
-    } else if (!state.failed) {
+    } else if (!silent) {
       if (this.riding !== state.riding) {
         const a = state.riding ? 146 : 587
         const b = state.riding ? 587 : 146
@@ -234,6 +329,7 @@ export class Sound {
     this.riding = state.riding
     this.boosting = state.boosting
     this.failed = state.failed
+    this.finished = state.finished
     this.impact = state.impact
     this.landing = state.landing
   }
@@ -241,6 +337,7 @@ export class Sound {
   dispose() {
     this.reset()
     void this.mixer?.ctx.close().catch(() => {})
+    this.rail = undefined
     this.mixer = undefined
   }
 }

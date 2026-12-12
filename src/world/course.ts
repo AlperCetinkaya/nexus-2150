@@ -1,7 +1,7 @@
 import {
   BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace,
-  type Material, type Scene,
+  type Material, type Object3D,
 } from 'three'
 import { decks, obstacles, point, type Deck, type Solid } from './layout'
 
@@ -138,7 +138,7 @@ class Batch {
     this.indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
   }
 
-  finish(scene: Scene, material: Material, castShadow = false) {
+  finish(scene: Object3D, material: Material, castShadow = false) {
     const g = new BufferGeometry()
     g.setAttribute('position', new Float32BufferAttribute(this.positions, 3))
     g.setAttribute('color', new Float32BufferAttribute(this.colors, 3))
@@ -158,7 +158,7 @@ function decorate(d: Deck, floor: Batch, metal: Batch, light: Batch) {
   const launch = d.id === 'launch'
   const sideRoute = d.id.startsWith('step') || d.id === 'cache'
   const tint = launch ? amber : sideRoute ? violet : cyan
-  const count = d.radius ? 32 : 1
+  const count = d.radius ? (d.radius > 32 ? 48 : 32) : 1
   const repeats = Math.ceil(L / 9)
   const at = (x: number, t: number, y = 0) => point(d, x, t, y)
 
@@ -209,7 +209,7 @@ function decorate(d: Deck, floor: Batch, metal: Batch, light: Batch) {
   // Chevrons face into the next turn. The amber takeoff has a faster cadence.
   const spacing = launch ? 2.2 : d.id === 'rise' ? 6 : 17
   const size = Math.min(w * 0.48, launch ? 2.6 : 1.6)
-  for (let t = d.id === 'dock' ? 27 : 3; t < L - 1; t += spacing) {
+  for (let t = d.id === 'dock' || d.id === 'wake' ? 27 : 3; t < L - 1; t += spacing) {
     for (const s of [-1, 1]) {
       for (let j = 0; j < (launch ? 1 : 2); j++) {
         const v = t - j * 0.73
@@ -270,6 +270,24 @@ function hardware(s: Solid, metal: Batch, light: Batch, signs: Batch) {
       const f = (t - bevel) * side
       metal.quad(p(-r + bevel, top, e), p(r - bevel, top, e), p(r, top, f), p(-r, top, f), color)
     }
+  }
+
+  if (s.id === 'adhesion') {
+    // Violet address lines run along the magnetic face, +X on this lane.
+    shell(dark, w, l, 0, h)
+    const q = (z: number, y: number) => p(w + 0.012, y, z)
+    for (const y of [0.15, 0.26, 1.52, 4.48, 5.71]) {
+      light.quad(q(-l, y), q(l, y), q(l, y + 0.065), q(-l, y + 0.065), violet)
+    }
+    for (let z = -l + 0.4; z < l - 2; z += 2.6) {
+      for (const y of [0.55, 4.75]) {
+        metal.quad(q(z, y), q(z + 1.8, y), q(z + 2.15, y + 0.72), q(z + 0.35, y + 0.72), silver)
+      }
+      for (const side of [-1, 1]) {
+        light.quad(q(z, 3), q(z + 0.5, 3), q(z + 1.5, 3 + side), q(z + 1, 3 + side), violet)
+      }
+    }
+    return
   }
 
   if (wall) {
@@ -339,7 +357,7 @@ function markings(d: Deck, metal: Batch, light: Batch, signs: Batch) {
     label(4, white, 5.5, 23, 4.8, 2.8)
   }
   if (d.id === 'cache') label(5, white, 0, 6, 3.2, 2)
-  if (d.id !== 'dock') return
+  if (d.id !== 'dock' && d.id !== 'wake') return
 
   // Boot ring centered on the player. Each quarter ends with a short contact.
   for (let i = 0; i < 96; i++) {
@@ -365,16 +383,16 @@ function markings(d: Deck, metal: Batch, light: Batch, signs: Batch) {
   }
 }
 
-export function buildCourse(scene: Scene) {
+export function buildCourse(scene: Object3D, roads: readonly Deck[] = decks, props: readonly Solid[] = obstacles) {
   const floor = new Batch()
   const metal = new Batch()
   const light = new Batch()
   const signs = new Batch()
-  for (const d of decks) {
+  for (const d of roads) {
     decorate(d, floor, metal, light)
     markings(d, metal, light, signs)
   }
-  for (const s of obstacles) hardware(s, metal, light, signs)
+  for (const s of props) hardware(s, metal, light, signs)
 
   const common = { vertexColors: true, side: DoubleSide }
   floor.finish(scene, new MeshStandardMaterial({ ...common, roughness: 0.55, metalness: 0.38, map: deckPlating() }))

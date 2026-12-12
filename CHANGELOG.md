@@ -1,5 +1,13 @@
 # Changelog
 
+## Milestone 2 — The First Trace
+
+- Added a continuous boot tutorial, two-level Memory Vault, Data Surfer link, checkpoints, wall adhesion, scan fields and Quantum Gate results. The original circuit remains available in Practice.
+- Recorded the player's physical CREATE path and removed deck colliders and visuals together at purge. SURVIVE uses a magnetic constraint, free-flight transfers and a synchronized Memory Echo.
+- Added rotation and inversion controls, Throughput, heat, cooling, contextual transmissions, rail and purge audio and graphics.
+- Versioned input replay against level content, validated state bounds and ordered pending DOM events by timestamp. Split the long boot collider after reproducing a false CCD impact.
+- Added real-route, playback, transfer, failure, visual, thermal, input and browser regression tests.
+
 ## Milestone 1.1 — Technical hardening
 
 - Separated active time, simulated ticks and discarded time, with persistent record ineligibility after a stall or interruption.

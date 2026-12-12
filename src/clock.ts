@@ -1,6 +1,6 @@
 const MAX_FRAME = 0.15
 const EPSILON = 1e-10
-type TimingFault = 'stall' | 'pause' | 'invalid-time' | 'input-overflow' | 'failure' | 'recording-full'
+type TimingFault = 'retry' | 'stall' | 'pause' | 'invalid-time' | 'input-overflow' | 'failure' | 'recording-full'
 type Tick = (activeSeconds: number) => void
 
 /** Physics consumes a bounded budget. A future record must use elapsedSeconds
@@ -26,6 +26,16 @@ export class Clock {
   invalidate(reason: TimingFault) {
     this.invalidReason ??= reason
     if (reason === 'failure') this.stopped = true
+  }
+
+  finish() { this.stopped = true }
+
+  retry() {
+    this.invalidate('retry')
+    this.discardedSeconds += this.remaining
+    this.remaining = 0
+    this.stopped = false
+    this.lastMs = null
   }
 
   reset() {
