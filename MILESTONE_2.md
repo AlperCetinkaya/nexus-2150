@@ -4,14 +4,41 @@ Based on main `886cb44`. M2 adds one continuous story to the existing M1/M1.1 im
 
 ## Play it
 
-Walk out of the memory socket and watch for the alert. Sprint with Shift, jump at the amber stripes and press F underneath the Data Surfer sign. W accelerates and helps follow the bus when the player is not steering. S brakes. A and D steer. Shift trades heat for acceleration. Cyan channels cool the core.
+Walk out of the memory socket and watch for the alert. Sprint with Shift, jump at the amber stripes and press F underneath the Data Surfer sign. W accelerates. Steering assistance defaults on and can be turned off in Settings. S brakes. A and D steer. Shift trades heat for acceleration. Cyan channels cool the core.
 
 1. Enter the center of the gate on the board. Write a path through the two levels of the vault. Stay near the middle for the safe route. The violet wall and right launch strip allow alternative trajectories. Jump or carve around the low red fault.
 2. Cross the original gate to purge the decks. Continue holding W to ride the generated rail. The violet Memory Echo repeats the actual first pass. Hold Q or E to avoid the high red scan, release the key, then hold again to return upright. No transfer is required to finish.
 3. For a shortcut, line up both west straights in CREATE. Invert immediately after purge and use Space at the amber markers. The lower rail must actually be in range. Releasing too early or late can drop TRACE into the void. R restores the last Memory Checkpoint. The results screen requires reaching the physical gate at the end of the trace.
 4. Compare the two simulated splits and the active elapsed time. Background intervals do not count. Pause, retry, failure, an over-budget frame or incomplete inputs invalidate competitive timing. Throughput is display-only at 100 Mbps per m/s.
 
-## Evidence from the Linux cloud environment
+## M2.1 targeted hardening
+
+- Short loops and reversals could lose length, including a 0.52 m recording whose final node ended at 0.50 m. Stop boundaries, a 99% minimum chord-to-arc ratio and a 1 µm movement threshold keep the arc consistent. Raw Echo ticks are preserved.
+- A 2 cm persistent barrier at 120 m/s and a shoulder-only obstruction during inversion both exposed unchecked attached movement in controlled fixtures. Each crossed chord now checks the rotating capsule, including stationary gate overlap. Obstruction fails the attempt at the last safe pose. Removed decks remain passable.
+- An almost parallel sweep through the 0.78 m capture limit and floating-point overshoot at the 1 m tick limit caused missed links. Perpendicular projection and rounding tolerance fix these cases. No general endpoint-clamping defect was found. A separate distance search agrees on 160 sweep cases.
+- The steering preference persists locally. Each input tick records the choice. Simulation v3 rejects older state. Tests cover unassisted wall contact, changing assistance, repeated CREATE and SURVIVE retries, Echo alignment, both finishes and replay from a detached initial state.
+
+### Verification at `1e91e4a`
+
+Clean install and strict TypeScript passed. Vitest passed 107 tests across 18 files in 11.07 s. Vite built 87 modules in 350 ms with the existing Three.js chunk warning. All five production Playwright tests passed in 7.5 minutes on Chromium 160 with SwiftShader, including persisted settings after reload, focus and context recovery, missing WASM and the inverted shortcut. The keyboard run reached Escape at tick 11,150 with one transfer. CREATE took 43.29 s and SURVIVE 18.12 s in simulation. The game marked the run unranked with 308.27 s active and 215.36 s discarded. These timings cannot establish hardware FPS.
+
+### Simulation measurements
+
+Run `node scripts/profile-simulation.mjs` after installing Chromium. Values compare `fe0e493` with the optimized checkpoint path in Chromium 160 on Linux. Each time is the median of three process results, each with 31 measured trials after warm-up. Retry includes the first simulation tick. Bytes count numeric payload copied into detached trace arrays, excluding metadata, engine overhead and GC.
+
+| Operation | Before | M2.1 |
+| --- | ---: | ---: |
+| Raw trace bytes copied across 11 checkpoint saves | 4,386,592 | 0 |
+| CREATE checkpoint 10 retry bytes | 2,504,208 | 834,736 |
+| CREATE retry median / p95 | 18.6 / 57.2 ms | 0.3 / 1.4 ms |
+| Purge retry bytes | 3,421,824 | 1,140,608 |
+| Purge retry median / p95 | 14.8 / 28.6 ms | 0.3 / 4.3 ms |
+
+The 10,184-row trace retains 1,140,608 bytes of sample data per public snapshot (1,550,405 bytes in JSON). The fixed raw buffer is 2,419,200 bytes. Session bookmarks reuse the prefix, undo spatial entries in reverse and keep one pre-sized detached replay copy at retry.
+
+Before changes, the first sequential Practice and Story simulations took 88.6 and 10.6 ms (three-run medians after module imports, including first-use overhead). Warm physics construction alone took 1.1 and 1.4 ms, or 1.9 and 2.3 ms with simulation setup. These isolate construction from WASM download, compilation and rendering. The first call varied from 87.4 to 366.6 ms. No consistent large incremental cost justified delaying either world.
+
+## Original M2 evidence from the Linux cloud environment
 
 Game code at `40cdd29`. Node 24.22.3, npm 11.19.1, Vitest 5.1.2, Vite 8.4.2 and Playwright 1.66.0. Two CPU cores, Chromium 160.0.8195.19 with SwiftShader.
 

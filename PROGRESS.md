@@ -1,12 +1,12 @@
 # Development handoff
 
 ## Gate
-M2 owner review on `feat/the-first-trace` from main `886cb44`. M1/M1.1 remains available via Practice. No M3, automatic merge or deployment.
+M2.1 on PR #2, `feat/the-first-trace`, based on M2 `fe0e493`. Preserve Practice. No merge, deployment or M3 without owner approval.
 
 ## Completed
-- Boot tutorial, checkpoints, heat, two-tier course, wall and scan fields in src/sim/story.ts, drive.ts and src/world/arena.ts.
-- Real trace, purge, transfers, inversion, Memory Echo, gate results and replay validation in src/sim/trajectory.ts, rail.ts and shared runtime. Session-only checkpoints and steering assistance are deliberate.
-- Clean install, strict TypeScript, 87 Vitest tests and production build passed. A Chromium keyboard run completed with one transfer. See MILESTONE_2.md for measured runs and the PR checks for final production browser coverage.
+- Fixed short-loop arc loss, capture precision and unchecked rail/orbit collisions. The steering preference defaults on, persists locally and is recorded per tick. Simulation v3 rejects older replays.
+- Rewind uses trace bookmarks with detached public snapshots. Measured Purge retry plus first tick fell from 14.8 to 0.3 ms median. Warm physics creation took 1.1 ms for Practice and 1.4 ms for Story. Kept both eager. See [measurements](MILESTONE_2.md).
+- Clean install, strict TypeScript, 107 tests across 18 files and production build passed. Regression runs include both finishes, Echo synchronization and replay after repeated retries. All five production Chromium tests passed, including settings persistence, tab blur and the inverted shortcut to Escape at tick 11,150.
 
 ## Next
-Owner playtest on real GPUs, especially Safari and Windows Chromium. Confirm control feel, thermal cues, transfer timing, camera comfort, sound and sustained frame times. Wait for owner approval.
+Owner playtest on Apple Silicon Safari and Windows Chromium. Compare assisted and manual cornering, inverted transfers and retries. Check camera comfort, audio and sustained GPU frame times.
