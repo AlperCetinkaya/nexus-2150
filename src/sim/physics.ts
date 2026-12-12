@@ -74,12 +74,16 @@ export class Physics {
       } else if (n.y <= -WALKABLE) {
         velocity.y = Math.min(0, velocity.y)
       } else {
-        const into = -(velocity.x * n.x + velocity.z * n.z) / (n.x * n.x + n.z * n.z)
+        // The horizontal projection of a rounded edge normal can be shorter
+        // than one. Measure damage using the speed actually removed by sliding.
+        const lengthSq = n.x * n.x + n.z * n.z
+        const into = -(velocity.x * n.x + velocity.z * n.z) / lengthSq
         if (into > 0) {
           velocity.x += into * n.x
           velocity.z += into * n.z
-          if (into > 2) state.impact = Math.max(state.impact, Math.min(1, into / 18))
-          if (into > 11) state.integrity = Math.max(0, state.integrity - Math.round(into))
+          const speed = into * Math.sqrt(lengthSq)
+          if (speed > 2) state.impact = Math.max(state.impact, Math.min(1, speed / 18))
+          if (speed > 11) state.integrity = Math.max(0, state.integrity - Math.round(speed))
         }
       }
     }
@@ -98,8 +102,9 @@ export class Physics {
       if (ground && ground.normal.y >= WALKABLE) {
         state.normal.copy(ground.normal)
         const tangentY = -(state.normal.x * velocity.x + state.normal.z * velocity.z) / state.normal.y
-        // Let fast riders fly over a crest instead of magnetizing them to it.
-        if (velocity.y - tangentY <= 2.4) {
+        // Only carry existing upward momentum over a crest. The capsule
+        // can hit a new ramp before the center ray leaves the flat deck.
+        if (Math.min(incomingY, velocity.y) - tangentY <= 2.4) {
           state.grounded = true
           position.y += 0.14 - ground.timeOfImpact + RADIUS * (1 / state.normal.y - 1)
           velocity.y = tangentY
