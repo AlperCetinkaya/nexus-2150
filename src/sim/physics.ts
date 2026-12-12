@@ -20,16 +20,33 @@ export class Physics {
   private readonly face = new Vector3()
   private readonly orientation = new Quaternion()
 
+  private readonly surfaces: RAPIER.Collider[] = []
+  private removed = false
+  private readonly sweep = new Vector3()
+
   constructor(solids: readonly Solid[]) {
-    for (const { center, size, rotation } of solids) {
+    for (const { id, center, size, rotation } of solids) {
       const orientation = new Quaternion().setFromEuler(new Euler(...rotation))
-      this.world.createCollider(
+      const collider = this.world.createCollider(
         RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2)
           .setRotation(orientation)
           .setTranslation(...center),
       )
+      if (!id.startsWith('tower-')) this.surfaces.push(collider)
     }
     this.world.step() // Build Rapier's spatial index once for the static level.
+  }
+
+  setPurged(removed: boolean) {
+    if (removed === this.removed) return
+    for (const collider of this.surfaces) collider.setEnabled(!removed)
+    this.world.step()
+    this.removed = removed
+  }
+
+  readonly clear = (from: Vector3, to: Vector3) => {
+    this.sweep.subVectors(to, from)
+    return !this.world.castShape(from, IDENTITY, this.sweep, this.body, 0, 1, true)
   }
 
   cameraDistance(origin: Vector3, direction: Vector3, max: number) {

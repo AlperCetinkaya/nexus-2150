@@ -7,6 +7,8 @@ export const STEP = 1 / TICK_RATE
 export interface Input {
   forward: number
   right: number
+  /** Q and E orbit the active strand, independent of steering. */
+  rotate?: number
   /** Absolute movement basis sampled for this tick, in radians. */
   cameraYaw: number
   manualLook?: boolean
@@ -26,6 +28,11 @@ export class PlayerState {
   riding = false
   boosting = false
   integrity = 100
+  heat = 0
+  overheated = false
+  rail: 'free' | 'attached' | 'rotating' = 'free'
+  wall = 0
+  finished = false
   tick = 0
   jumpTick = -1
   impact = 0
@@ -33,11 +40,14 @@ export class PlayerState {
 
   get failed() { return this.integrity <= 0 }
   get jumped() { return this.tick === this.jumpTick }
-  get phase(): 'failed' | 'airborne' | 'board' | 'foot' { return movementPhase(this) }
+  get phase(): ReturnType<typeof movementPhase> { return movementPhase(this) }
 }
 
-export function movementPhase(state: Pick<PlayerState, 'integrity' | 'grounded' | 'riding'>) {
-  if (state.integrity <= 0) return 'failed'
+export function movementPhase(state: Pick<PlayerState, 'integrity' | 'grounded' | 'riding' | 'rail' | 'wall' | 'finished'>) {
+  if (state.integrity <= 0) return 'failed' as const
+  if (state.finished) return 'finished' as const
+  if (state.rail !== 'free') return state.rail
+  if (state.wall) return 'wall' as const
   if (!state.grounded) return 'airborne'
   return state.riding ? 'board' : 'foot'
 }
